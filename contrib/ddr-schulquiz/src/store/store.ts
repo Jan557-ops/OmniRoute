@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { initialState, reduce } from '../game/engine';
 import type { Action, GameState } from '../game/types';
-import { parseWorkbook, type Catalog } from '../importer/excel';
+import type { Catalog } from '../importer/excel';
+import bundledCatalog from 'virtual:fragenkatalog';
 import { CATALOG_KEY, STATE_KEY, loadCatalog, loadState, parseState, saveCatalog, saveState } from './persist';
 
 /**
@@ -12,13 +13,13 @@ import { CATALOG_KEY, STATE_KEY, loadCatalog, loadState, parseState, saveCatalog
  */
 export type Role = 'einzel' | 'leiter' | 'fernseher';
 
-interface Shell { role: Role; tvAlive: boolean; catalogLoading: boolean; catalogError: string | null }
+interface Shell { role: Role; tvAlive: boolean }
 
 const me = Math.random().toString(36).slice(2);
 let state: GameState = loadState() ?? initialState();
 let catalog: Catalog | null = loadCatalog();
 let shell: Shell = {
-  role: location.hash === '#fernseher' ? 'fernseher' : 'einzel', tvAlive: false, catalogLoading: false, catalogError: null,
+  role: location.hash === '#fernseher' ? 'fernseher' : 'einzel', tvAlive: false,
 };
 /** Effekte, die schon vor dem Laden dieses Fensters stattfanden, werden nicht wiederholt. */
 export const bootFx = state.fx.id;
@@ -124,6 +125,9 @@ export function openTv(): boolean {
   setShell({ role: 'leiter', tvAlive: true });
   return true;
 }
+/** In der Claude-App läuft das Spiel eingebettet: keine zweiten Fenster, keine Downloads. */
+export const embedded = window.self !== window.top;
+
 export function closeTv() {
   try { tvWindow?.close(); } catch { /* bereits geschlossen */ }
   tvWindow = null;
@@ -140,23 +144,10 @@ export function setCatalog(c: Catalog): boolean {
   return ok;
 }
 
-// Liegt eine Excel-Datei im Ordner data/, wird sie beim Bauen eingebettet.
-const bundled = import.meta.glob<string>('../../data/*.xlsx', { query: '?url', import: 'default', eager: true });
-export const hasBundledCatalog = Object.keys(bundled).length > 0;
+/** Wird beim Bauen aus der Excel-Datei im Ordner data/ gelesen und geprüft (siehe vite.config.ts). */
+export const hasBundledCatalog = bundledCatalog !== null;
 
-export async function loadBundledCatalog(): Promise<Catalog | null> {
-  const [path, url] = Object.entries(bundled)[0] ?? [];
-  if (!path || !url) return null;
-  setShell({ catalogLoading: true, catalogError: null });
-  try {
-    const res = await fetch(url);
-    const parsed = parseWorkbook(await res.arrayBuffer(), path.split('/').pop()!);
-    if (parsed.questions.length) setCatalog(parsed);
-    setShell({ catalogLoading: false, catalogError: parsed.questions.length ? null : parsed.issues[0]?.message ?? null });
-    return parsed;
-  } catch {
-    setShell({ catalogLoading: false, catalogError: 'Der mitgelieferte Fragenkatalog konnte nicht gelesen werden.' });
-    return null;
-  }
+export function loadBundledCatalog() {
+  if (bundledCatalog) setCatalog(bundledCatalog);
 }
-if (!catalog && shell.role !== 'fernseher') void loadBundledCatalog();
+if (!catalog && shell.role !== 'fernseher') loadBundledCatalog();

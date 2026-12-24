@@ -1,7 +1,7 @@
 import { BookOpen, Check, Database, Eye, FastForward, FolderOpen, Home, Maximize, Monitor, MonitorX, Pause, Play, Settings, SkipForward, Trash2, Undo2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { currentPlayer } from '../game/engine';
-import { act, closeTv, openTv, useCatalog, useGame, useShell } from '../store/store';
+import { act, closeTv, embedded, openTv, useCatalog, useGame, useShell } from '../store/store';
 import type { DialogName } from './Dialogs';
 import { toggleFullscreen, useConfirm } from './ui';
 
@@ -151,8 +151,8 @@ export function Toolbar({ openDialog }: { openDialog: (d: DialogName) => void })
       <Tool label="Fragen" onClick={() => openDialog('katalog')}><Database /></Tool>
       {game.started && <Tool label={game.paused ? 'Fortsetzen' : 'Pause'} on={game.paused} onClick={() => act({ type: 'pause', on: !game.paused })}>{game.paused ? <Play /> : <Pause />}</Tool>}
       <Tool label="Animation überspringen" onClick={() => act({ type: 'skipAnim' })}><FastForward /></Tool>
-      <Tool label="Vollbild" onClick={toggleFullscreen}><Maximize /></Tool>
-      <Tool label={shell.role === 'leiter' ? 'Ein Bildschirm' : 'Zwei Bildschirme'} onClick={tv}>{shell.role === 'leiter' ? <MonitorX /> : <Monitor />}</Tool>
+      {document.fullscreenEnabled && <Tool label="Vollbild" onClick={toggleFullscreen}><Maximize /></Tool>}
+      {!embedded && <Tool label={shell.role === 'leiter' ? 'Ein Bildschirm' : 'Zwei Bildschirme'} onClick={tv}>{shell.role === 'leiter' ? <MonitorX /> : <Monitor />}</Tool>}
       <Tool label="Zurücksetzen" onClick={() => confirm({ title: 'Gesamtes Spiel zurücksetzen?', text: 'Alle Schüler und Ergebnisse des laufenden Spiels werden gelöscht. Gespeicherte Spielstände und Einstellungen bleiben erhalten.', yes: 'Zurücksetzen', danger: true, run: () => act({ type: 'reset' }) })}><Trash2 /></Tool>
       {blocked && <p className="error" role="alert">Der Browser hat das zweite Fenster blockiert. Bitte Pop-ups für diese Seite erlauben.</p>}
     </nav>

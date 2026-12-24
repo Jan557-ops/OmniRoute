@@ -7,7 +7,7 @@ import { ModeratorView } from './host/ModeratorView';
 import { ConfirmProvider, toggleFullscreen, useConfirm } from './host/ui';
 import { Stage } from './stage/Stage';
 import { storageWorks } from './store/persist';
-import { act, getCatalog, useGame, useShell } from './store/store';
+import { act, embedded, getCatalog, useGame, useShell } from './store/store';
 
 const DESIGN = { width: 1920, height: 1080 };
 
@@ -35,6 +35,7 @@ function Shell() {
   const { role } = useShell();
   const confirm = useConfirm();
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [warned, setWarned] = useState(false);
   const ready = useAudioReady();
   const [entered, setEntered] = useState(false);
   useStageScale(role !== 'leiter');
@@ -83,7 +84,11 @@ function Shell() {
       {role === 'leiter' ? <ModeratorView openDialog={setDialog} startNew={startNew} /> : stage(
         <div className={`dock ${game.phase === 'exam' && !game.title && !game.paused ? 'compact' : ''}`}><Toolbar openDialog={setDialog} /><PlayControls openDialog={setDialog} /></div>,
       )}
-      {!storageWorks() && <p className="storage-warning" role="alert">Der Browser speichert den Spielstand nicht. Bitte nicht im privaten Modus spielen oder den Stand als Datei sichern.</p>}
+      {!storageWorks() && !warned && (
+        <button type="button" className="storage-warning" role="alert" onClick={() => setWarned(true)}>
+          {embedded ? 'Der Spielstand bleibt hier nur erhalten, solange das Spiel offen ist.' : 'Der Browser speichert den Spielstand nicht. Bitte nicht im privaten Modus spielen oder den Stand als Datei sichern.'} <u>Verstanden</u>
+        </button>
+      )}
       <PoolDialog />
       <Dialogs name={dialog} close={() => setDialog(null)} />
     </>

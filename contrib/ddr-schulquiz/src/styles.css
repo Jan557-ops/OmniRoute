@@ -223,7 +223,7 @@ button:disabled { cursor: default; }
 .btn.quiet { background: none; border-color: transparent; box-shadow: none; color: #f6e8cb; font-weight: 400; } .btn.quiet:hover { background: rgb(0 0 0 / .3); }
 .turn-select { display: flex; align-items: center; gap: 1rem; color: #f6e8cb; font-size: 1.5rem; }
 select, .modal input:not([type]), .row-form input { padding: 0.5em 0.6em; border: 1px solid #8f8263; border-radius: 0.25em; background: #fffdf5; color: var(--ink); font: inherit; }
-.storage-warning { position: fixed; z-index: 95; top: 0; left: 0; right: 0; margin: 0; padding: 0.6rem; background: var(--red); color: #fff; text-align: center; font-size: 1.4rem; }
+.storage-warning { position: fixed; z-index: 95; top: 0; left: 0; right: 0; width: 100%; margin: 0; padding: 0.6rem; border: 0; cursor: pointer; background: var(--red); color: #fff; text-align: center; font-size: max(1.4rem, 13px); }
 
 /* ---------- Dialoge ---------- */
 .modal { width: min(46rem, 94vw); max-height: 90vh; margin: auto; padding: 0; border: 0; border-radius: 0.3rem; background: var(--tx-paper), #faf4e1; color: var(--ink); font: clamp(15px, 1.35rem, 34px)/1.4 var(--f-ui); box-shadow: 0 2rem 5rem rgb(0 0 0 / .5); overflow: auto; }
@@ -263,12 +263,18 @@ select, .modal input:not([type]), .row-form input { padding: 0.5em 0.6em; border
 .desk .controls { justify-content: flex-start; }
 .desk-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; } .desk-subjects button { padding: 0.7rem 0.9rem; border: 1px solid #8f8263; border-radius: 0.3rem; background: #faf4e1; color: inherit; font: 600 1.05rem var(--f-ui); text-align: left; } .desk-subjects button:hover:not(:disabled) { background: #dfe8cf; } .desk-subjects :disabled { opacity: 0.45; text-decoration: line-through; } .desk-subjects small { display: block; font-weight: 400; text-decoration: none; }
 
+/* ---------- Kleine Bildschirme: fingergerechte Bedienung ---------- */
+@media (max-height: 560px) and (orientation: landscape) {
+  .dock { padding: 0.2rem 1rem; } .dock .btn { font-size: 12px; } .dock .btn.xl { font-size: 14px; } .dock .controls { gap: 5px; } .dock .controls .btn { min-height: 36px; padding: 4px 8px; }
+  .dock .tool { min-width: 32px; min-height: 36px; padding: 4px; place-content: center; } .dock .tool svg { width: 18px; height: 18px; } .dock .tool span { display: none; } .dock .toolbar { gap: 0; flex-wrap: nowrap; }
+  .turn-select { font-size: 13px; }
+}
 /* ---------- Hochformat ---------- */
 .portrait .room { padding: 1rem; } .portrait .wall { display: none; }
 .portrait .title-main { white-space: normal; font-size: 7rem; } .portrait .title-menu { font-size: 3.2rem; } .portrait .slot-a, .portrait .slot-b { width: 11rem; top: 9rem; } .portrait .slot-c, .portrait .slot-d { width: 11rem; }
 .portrait .question, .portrait .solution { width: 100%; } .portrait .exam-head { gap: 1rem; font-size: 2rem; } .portrait .exam-head h2 { font-size: 2.5rem; }
 .portrait .words .chalk-word { font-size: 3.8rem; } .portrait .subject-board header { flex-wrap: wrap; gap: 0 2rem; }
 .portrait .certificate { width: 56rem; padding: 4rem 4rem 3.4rem; } .portrait .ink span { font-size: 3.9rem; } .portrait .big .ink span { font-size: 3rem; } .portrait .certificate dl { gap: 0.6rem 2rem; }
-.portrait .dock { flex-direction: column; } .portrait .controls { justify-content: center; } .portrait .tool { font-size: 1.4rem; min-width: 5.6rem; } .portrait .tool svg { width: 2.6rem; height: 2.6rem; } .portrait .toolbar { justify-content: center; }
+.portrait .dock { flex-direction: column; } .portrait .controls { justify-content: center; } .portrait .dock { gap: 1rem; padding-block: 1.2rem; } .portrait .dock .btn { font-size: 2rem; padding: 0.75em 0.9em; } .portrait .dock .btn.xl { font-size: 2.6rem; } .portrait .turn-select { font-size: 2rem; } .portrait .dock .tool, .portrait .dock.compact .tool { min-width: 5rem; padding: 0.9rem 0.4rem; } .portrait .tool svg { width: 2.8rem; height: 2.8rem; } .portrait .tool span { display: none; } .portrait .toolbar { justify-content: center; }
 .portrait .with-dock .pause { bottom: 0; } .portrait .falsch .chalk { font-size: 10rem; }
 @media (max-width: 760px) { .two-col, .desk-grid { grid-template-columns: 1fr; } .pupils li { grid-template-columns: 1fr auto auto; } .pupils .note { display: none; } }

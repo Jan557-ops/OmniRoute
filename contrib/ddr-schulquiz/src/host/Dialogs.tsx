@@ -7,7 +7,7 @@ import { EXPECTED_QUESTIONS, GRADES, subjectById } from '../game/subjects';
 import type { Channel } from '../game/types';
 import { parseWorkbook, type Catalog } from '../importer/excel';
 import { loadSlots, parseState, saveSlots, type SaveSlot } from '../store/persist';
-import { act, getState, hasBundledCatalog, loadBundledCatalog, setCatalog, useCatalog, useGame, useShell } from '../store/store';
+import { act, embedded, getState, hasBundledCatalog, loadBundledCatalog, setCatalog, useCatalog, useGame, useShell } from '../store/store';
 import { ClassBook } from './ClassBook';
 import { Modal, useConfirm } from './ui';
 
@@ -179,7 +179,7 @@ function SavesDialog({ close }: { close: () => void }) {
         ))}
       </ul>
       <div className="modal-actions left">
-        <button type="button" className="btn" onClick={exportFile} disabled={!game.players.length}><Download />Als Datei sichern</button>
+        {!embedded && <button type="button" className="btn" onClick={exportFile} disabled={!game.players.length}><Download />Als Datei sichern</button>}
         <button type="button" className="btn" onClick={() => file.current?.click()}><Upload />Aus Datei laden</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => void importFile(e.target.files?.[0])} />
       </div>
@@ -190,7 +190,6 @@ function SavesDialog({ close }: { close: () => void }) {
 
 function CatalogDialog({ close }: { close: () => void }) {
   const catalog = useCatalog();
-  const shell = useShell();
   const confirm = useConfirm();
   const [failed, setFailed] = useState<Catalog | null>(null);
   const [over, setOver] = useState(false);
@@ -216,7 +215,7 @@ function CatalogDialog({ close }: { close: () => void }) {
           {catalog.questions.length} von {EXPECTED_QUESTIONS} Fragen aus „{catalog.fileName}“ geladen{errors.length || hints.length ? '.' : ', vollständig und ohne Fehler.'}
         </p>
       )}
-      {!catalog && !failed && <p className="error">{shell.catalogLoading ? 'Der Fragenkatalog wird gelesen …' : shell.catalogError ?? 'Es ist noch kein Fragenkatalog geladen. Bitte die Datei Zurueck_in_die_Schule_DDR_Quiz.xlsx wählen.'}</p>}
+      {!catalog && !failed && <p className="error">Es ist noch kein Fragenkatalog geladen. Bitte die Datei Zurueck_in_die_Schule_DDR_Quiz.xlsx wählen.</p>}
       {failed && <p className="error" role="alert">„{failed.fileName}“ wurde nicht übernommen.</p>}
       {!!shown?.issues.length && (
         <ul className="issues">{[...errors, ...hints].slice(0, 200).map((i, k) => <li key={k} className={i.level}><b>{i.where}</b>{i.message}</li>)}</ul>
@@ -227,7 +226,7 @@ function CatalogDialog({ close }: { close: () => void }) {
         <input ref={input} type="file" accept=".xlsx,.xls,.xlsm" hidden onChange={(e) => void take(e.target.files?.[0])} />
         <p className="note">Benötigte Spalten: Klasse, Fach, Frage und Lösung</p>
       </div>
-      {hasBundledCatalog && <button type="button" className="btn" onClick={() => { setFailed(null); void loadBundledCatalog(); }}>Mitgelieferten Katalog laden</button>}
+      {hasBundledCatalog && <button type="button" className="btn" onClick={() => { setFailed(null); loadBundledCatalog(); }}>Mitgelieferten Katalog laden</button>}
       {note && <p className="note">{note}</p>}
     </Modal>
   );
