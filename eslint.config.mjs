@@ -216,6 +216,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "dist/**",
+      // Standalone app with its own toolchain
+      "contrib/ddr-schulquiz/**",
       "coverage/**",
       "next-env.d.ts",
       // Scripts and binaries
