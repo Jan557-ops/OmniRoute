@@ -44,7 +44,7 @@ beide gleich groß. `Deutsch` und `Polski` zeigen nur diese eine Sprache, `Beide
 
 ## Fragen
 
-200 Fragen fürs Hauptspiel in 20 Kategorien und 50 fürs Finale. **Die Punktwerte sind simuliert**, es wurden keine
+460 Fragen fürs Hauptspiel in 20 Kategorien (je 23) und 70 fürs Finale, zusammen 530. **Die Punktwerte sind simuliert**, es wurden keine
 100 Menschen befragt; das steht so auch in der Moderation. Echte Umfragen lassen sich in der Fragenverwaltung pro Frage
 auswerten (eine Antwort je Zeile einfügen) und werden dann mit Teilnehmerzahl und Quelle gekennzeichnet.
 

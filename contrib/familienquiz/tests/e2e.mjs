@@ -51,13 +51,18 @@ async function open(url = FILE, o = {}) {
       const s = await G.st();
       const p = G.stage;
       await p.waitForFunction((n) => HH.app.stage.view && HH.app.stage.view.fxn === n, s.fxn, { timeout: 4000 });
-      // Antwortfelder und alles, was die Leinwand überhaupt geschickt bekommt
-      const got = await p.evaluate(() => { const v = HH.app.stage.view; return { tiles: document.querySelector(".tiles").innerText.toLowerCase(), msg: JSON.stringify({ ...v, teams: 0, question: 0, final: v.final && { ...v.final, question: 0 } }).replace(/"\w+":/g, "").toLowerCase(), rows: v.final && v.final.rows, total: v.final && v.final.total }; });
+      // Alles, was die Leinwand überhaupt geschickt bekommt
+      const got = await p.evaluate(() => { const v = HH.app.stage.view; return { msg: JSON.stringify({ ...v, teams: 0, question: 0, final: v.final && { ...v.final, question: 0 } }).replace(/"\w+":/g, "").toLowerCase(), rows: v.final && v.final.rows, total: v.final && v.final.total }; });
       if (s.q && ["roundIntro", "duel", "choice", "play", "steal", "roundEnd"].includes(s.phase)) {
         const open = s.q.answers.filter((a) => s.revealed[a.id]).map((a) => (a.de + " " + a.pl).toLowerCase()).join(" ");
-        for (const a of s.q.answers) if (!s.revealed[a.id]) for (const w of [a.de, a.pl].map((x) => x.toLowerCase())) if (w.length > 3 && !open.includes(w)) assert.ok(!got.msg.includes(w) && !got.tiles.includes(w), `Leinwand verrät ${w} (${s.q.id}, ${s.phase})`);
-        // Beim Szenenwechsel deckt erst die Blende zu, dann wechselt das Bild
-        if (s.phase !== "roundIntro") await p.waitForFunction((n) => document.querySelectorAll(".tile.open").length === n, Object.keys(s.revealed).length, { timeout: 3000 });
+        const hidden = s.q.answers.filter((a) => !s.revealed[a.id]).flatMap((a) => [a.de.toLowerCase(), a.pl.toLowerCase()]).filter((w) => w.length > 3 && !open.includes(w));
+        for (const w of hidden) assert.ok(!got.msg.includes(w), `Leinwand bekommt ${w} geschickt (${s.q.id}, ${s.phase})`);
+        // Beim Szenenwechsel deckt erst die Blende zu, dann wechselt das Bild: bis dahin steht die vorige Frage da
+        if (s.phase !== "roundIntro") {
+          await p.waitForFunction((n) => document.querySelectorAll(".tile.open").length === n, Object.keys(s.revealed).length, { timeout: 3000 });
+          const tiles = await p.evaluate(() => document.querySelector(".tiles").innerText.toLowerCase());
+          for (const w of hidden) assert.ok(!tiles.includes(w), `Leinwand verrät ${w} (${s.q.id}, ${s.phase})`);
+        }
       }
       if (s.phase === "finalReady" || s.phase === "finalRun") { assert.equal(got.rows, null); assert.equal(got.total, 0, "Finalpunkte zu früh sichtbar"); }
       return s;
@@ -386,8 +391,9 @@ const S = {
     await G.key("6"); assert.match(await h.innerText(".mboard"), /NOWA GRA|Nowa gra/i); await G.key("6");
     // Fragen
     await G.key("4"); await h.waitForSelector(".qi");
-    assert.match(await h.textContent("#q-n"), /250/);
-    await h.fill("#qf-t", "sniadanie"); const nHit = (await h.$$(".qi")).length; assert.ok(nHit > 0 && nHit < 60, "Suche ohne Akzente " + nHit);
+    const total = await h.evaluate(() => HH.library.builtin.length);
+    assert.ok((await h.textContent("#q-n")).includes(String(total)));
+    await h.fill("#qf-t", "sniadanie"); const nHit = (await h.$$(".qi")).length; assert.ok(nHit > 0 && nHit < total / 4, "Suche ohne Akzente " + nHit);
     await h.click(".qi"); await h.waitForSelector(".ed");
     if (SHOTS) await h.screenshot({ path: SHOTS + "/fragen.png" });
     await h.fill("#a0p", "5"); await h.click('[data-m="qsave"]'); await h.waitForSelector('[data-m="qrestore"]');
@@ -407,14 +413,14 @@ const S = {
     // Export und Import
     const dl = async (m) => { await h.click('[data-m="export"]'); const [f] = await Promise.all([h.waitForEvent("download"), h.click(`[data-m="${m}"]`)]); return readFile(await f.path(), "utf8"); };
     const json = await dl("exjson"), csv = await dl("excsv");
-    assert.equal(JSON.parse(json).questions.length, 251);
+    assert.equal(JSON.parse(json).questions.length, total + 1);
     await h.fill("#qf-t", "Helga"); await h.click(".qi");
     await h.click('[data-m="qdel"]'); await h.click('dialog [value="ok"]');
     for (const text of [json, csv]) {
       await h.click('[data-m="import"]'); await h.setInputFiles("#im-f", { name: "fragen.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
       await h.waitForSelector('[data-m="imgo"]', { timeout: 20000 });
       assert.match(await h.textContent(".res"), /1/); assert.ok((await h.$$(".rej > li")).length >= 60);
-      if (text === json) { await h.click('[data-m="imgo"]'); assert.equal(await h.evaluate(() => HH.store.questions.all().length), 251); await h.fill("#qf-t", "Helga"); await h.click(".qi"); await h.click('[data-m="qdel"]'); await h.click('dialog [value="ok"]'); }
+      if (text === json) { await h.click('[data-m="imgo"]'); assert.equal(await h.evaluate(() => HH.store.questions.all().length), total + 1); await h.fill("#qf-t", "Helga"); await h.click(".qi"); await h.click('[data-m="qdel"]'); await h.click('dialog [value="ok"]'); }
     }
     await h.fill("#im-t", "{kaputt"); await h.click('[data-m="imcheck"]'); assert.ok(await h.$(".res .bad"));
     await h.click('[data-m="check"]'); assert.ok(!(await h.$(".qm-r .rej")), "Bibliothek ohne Dubletten");

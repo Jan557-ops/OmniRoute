@@ -5,11 +5,11 @@ const { library: L, search: S } = HH;
 const all = L.builtin;
 const copy = (q, x) => ({ ...JSON.parse(JSON.stringify(q)), id: "NEU", ...x });
 
-test("Umfang: mindestens 200 Haupt- und 50 Finalfragen, alle Kategorien, DE und PL gleich stark", () => {
+test("Umfang: mindestens 500 Fragen, davon 50 fürs Finale, alle Kategorien, DE und PL gleich stark", () => {
   const main = all.filter((q) => q.kind === "main");
-  assert.ok(main.length >= 200);
+  assert.ok(all.length >= 500);
   assert.ok(all.filter((q) => q.kind === "final").length >= 50);
-  for (const c of L.CATEGORIES) assert.ok(main.some((q) => q.category === c.id), c.id);
+  for (const c of L.CATEGORIES) assert.ok(main.filter((q) => q.category === c.id).length >= 20, c.id);
   const n = (c) => all.filter((q) => q.category === c).length;
   assert.equal(n("deutschland"), n("polen"));
   assert.equal(new Set(all.map((q) => q.id)).size, all.length);

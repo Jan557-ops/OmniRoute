@@ -1,4 +1,4 @@
-/* 50 Finalfragen: kurz und schnell zu beantworten. Simulierte Antwortverteilungen, keine echte Umfrage. */
+/* 70 Finalfragen: kurz und schnell zu beantworten. Simulierte Antwortverteilungen, keine echte Umfrage. */
 HH.library.add(`
 # alltag final
 F01 Nenne etwas, das man jeden Tag benutzt. | Wymień coś, czego używa się codziennie.
@@ -315,4 +315,137 @@ F50 Was wünscht man zum Geburtstag? | Czego życzy się na urodziny?
 26 Glück | szczęścia; szczęście
 12 Langes Leben; hundert Jahre | stu lat; długie życie, sto lat
 9 Geld; Erfolg | pieniędzy; pieniądze, sukces, sukcesów
+# alltag final
+F51 Nenne etwas, das man morgens anzieht. | Wymień coś, co zakłada się rano.
+33 Socken; Strümpfe | skarpetki; skarpety
+26 Hose; Jeans | spodnie; dżinsy
+17 Unterhose; Unterwäsche | majtki; bielizna
+12 T-Shirt; Hemd, Pullover | koszulka; koszula, sweter
+7 Hausschuhe | kapcie
+F52 Nenne etwas Gelbes. | Wymień coś żółtego.
+30 Sonne | słońce
+26 Banane | banan
+18 Zitrone | cytryna
+11 Käse | ser
+7 Sonnenblume | słonecznik
+4 Küken | kurczaczek; kurczątko
+F53 Nenne etwas, das man nur im Winter braucht. | Wymień coś potrzebnego tylko zimą.
+29 Handschuhe | rękawiczki
+23 Mütze | czapka
+18 Schal | szalik
+14 Schneeschaufel; Schaufel | łopata do śniegu; łopata
+10 Eiskratzer | skrobaczka do szyb; skrobaczka
+# familie final
+F54 Zu welchem Anlass kommt die ganze Familie? | Z jakiej okazji zjeżdża się cała rodzina?
+33 Hochzeit | wesele; ślub
+28 Weihnachten | Boże Narodzenie; święta
+17 Runder Geburtstag; Geburtstag | okrągłe urodziny; urodziny
+12 Beerdigung | pogrzeb
+6 Taufe | chrzciny; chrzest
+# essen final
+F55 Nenne etwas, das man in den Backofen schiebt. | Wymień coś, co wkłada się do piekarnika.
+37 Kuchen | ciasto
+28 Pizza | pizza
+17 Braten; Hähnchen, Gans | pieczeń; kurczak, gęś
+9 Auflauf; Lasagne | zapiekanka; lasagne
+5 Plätzchen; Kekse | ciasteczka; pierniki
+F56 Nenne etwas Saures. | Wymień coś kwaśnego.
+52 Zitrone | cytryna
+17 Saure Gurke; Gurke | ogórek kiszony; ogórek
+13 Essig | ocet
+9 Sauerkraut | kapusta kiszona
+5 Rhabarber | rabarbar
+# deutschland final
+F57 Nenne eine Farbe aus der deutschen oder polnischen Flagge. | Wymień kolor z niemieckiej lub polskiej flagi.
+44 Rot | czerwony
+22 Weiß | biały
+18 Schwarz | czarny
+12 Gold; Gelb | złoty; żółty
+# polen final
+F58 Nenne einen polnischen Frauennamen. | Wymień popularne polskie imię żeńskie.
+29 Anna; Ania | Anna; Ania
+23 Katarzyna; Kasia | Katarzyna; Kasia
+18 Maria; Marysia | Maria; Marysia
+14 Agnieszka; Aga | Agnieszka; Aga
+10 Małgorzata; Gosia | Małgorzata; Gosia
+# urlaub final
+F59 Was findet man am Strand? | Co można znaleźć na plaży?
+36 Muscheln; Muschel | muszle; muszelki
+28 Sand | piasek
+17 Steine; Bernstein | kamienie; bursztyn
+11 Müll; Flaschen | śmieci; butelki
+4 Quallen; Algen | meduzy; glony
+# schule final
+F60 Nenne etwas aus einer Schultasche. | Wymień coś ze szkolnego plecaka.
+32 Heft | zeszyt
+26 Buch; Schulbuch | podręcznik; książka
+19 Federmäppchen; Mäppchen, Stifte | piórnik; długopisy
+13 Pausenbrot; Brotdose | kanapka; śniadaniówka
+5 Trinkflasche; Wasserflasche | bidon; butelka wody
+# berufe final
+F61 Wer trägt bei der Arbeit einen Helm? | Kto w pracy nosi kask?
+36 Bauarbeiter | budowlaniec; robotnik
+27 Feuerwehrmann; Feuerwehr | strażak
+16 Bergmann | górnik
+12 Rennfahrer; Formel-1-Fahrer | kierowca rajdowy; rajdowiec
+5 Soldat | żołnierz
+# tiere final
+F62 Nenne ein Tier mit langem Schwanz. | Wymień zwierzę z długim ogonem.
+30 Affe | małpa
+22 Katze | kot
+18 Maus; Ratte | mysz; szczur
+14 Pferd | koń
+9 Krokodil | krokodyl
+F63 Nenne ein Tier, das in ein Haus einziehen darf. | Wymień zwierzę, które może mieszkać w domu.
+38 Hund | pies
+30 Katze | kot
+13 Hamster; Meerschweinchen | chomik; świnka morska
+9 Fisch; Goldfisch | rybka; złota rybka
+6 Wellensittich; Papagei | papużka; papuga
+# sport final
+F64 Nenne etwas, das ein Torwart hat. | Wymień coś, co ma bramkarz.
+46 Handschuhe | rękawice
+21 Tor | bramka
+14 Trikot | koszulka
+10 Angst vor dem Elfmeter; Angst | strach przed karnym; strach
+# haushalt final
+F65 Nenne ein Möbelstück. | Wymień mebel.
+27 Schrank; Kleiderschrank | szafa
+24 Tisch | stół
+19 Bett | łóżko
+16 Stuhl | krzesło
+11 Sofa; Couch | kanapa; sofa
+F66 Nenne etwas, das man in der Dusche braucht. | Wymień coś potrzebnego pod prysznicem.
+33 Duschgel; Seife | żel pod prysznic; mydło
+28 Shampoo | szampon
+19 Wasser; warmes Wasser | woda; ciepła woda
+12 Handtuch | ręcznik
+4 Rasierer | maszynka do golenia; golarka
+# kindheit final
+F67 Nenne einen Helden aus einem Kinderbuch. | Wymień bohatera książek dla dzieci.
+30 Harry Potter | Harry Potter
+24 Pippi Langstrumpf; Pippi | Pippi; Pippi Pończoszanka
+18 Pu der Bär; Winnie Puuh | Kubuś Puchatek; Puchatek
+12 Pinocchio | Pinokio
+9 Peter Pan | Piotruś Pan
+# technik final
+F68 Nenne etwas mit einem Bildschirm. | Wymień coś z ekranem.
+35 Fernseher | telewizor
+27 Handy; Smartphone | telefon; smartfon
+20 Computer; Laptop | komputer; laptop
+9 Tablet | tablet
+5 Geldautomat | bankomat
+# reisen final
+F69 Nenne ein Fahrzeug mit zwei Rädern. | Wymień pojazd na dwóch kołach.
+51 Fahrrad | rower
+25 Motorrad | motocykl; motor
+12 Roller; E-Scooter | hulajnoga; hulajnoga elektryczna
+7 Moped; Mofa | motorower; skuter
+# feste final
+F70 Nenne etwas, das man auf einer Party macht. | Wymień coś, co robi się na imprezie.
+37 Tanzen | tańczyć; tańce
+25 Trinken; Anstoßen | pić; toasty
+15 Reden; Unterhalten | rozmawiać; gadać
+12 Essen | jeść
+6 Singen; Karaoke | śpiewać; karaoke
 `);
