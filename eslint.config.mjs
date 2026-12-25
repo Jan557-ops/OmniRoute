@@ -217,6 +217,9 @@ const eslintConfig = [
       "build/**",
       "dist/**",
       "coverage/**",
+      // Standalone apps with their own toolchain
+      "contrib/music-masters/**",
+      "contrib/gameshow/**",
       "next-env.d.ts",
       // Scripts and binaries
       "scripts/**",

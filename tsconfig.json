@@ -67,6 +67,8 @@
     "_trash",
     ".opencode",
     ".scratch",
+    "contrib/music-masters",
+    "contrib/gameshow",
     ".agents",
     ".slim",
     "packages/browser-pool"

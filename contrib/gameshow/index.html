@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Spieleabend</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../music-masters/css/fonts.css">
+<style>
+:root { --m: min(100vw / 1920, 100vh / 1080); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: radial-gradient(ellipse at 50% 115%, #40206e, #160d33 45%, #07051a 80%); color: #fff; font: 700 max(15px, calc(27 * var(--m)))/1.25 "MM Barlow", "Arial Narrow", sans-serif; display: grid; grid-template-rows: auto 1fr auto; min-height: 100%; overflow: auto; }
+button, input { font: inherit; color: inherit; } button { cursor: pointer; }
+:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+header { display: flex; align-items: flex-start; justify-content: space-between; padding: calc(56 * var(--m)) calc(90 * var(--m)) 0; }
+h1 { font: 400 max(38px, calc(112 * var(--m)))/1 "MM Righteous", sans-serif; background: linear-gradient(#fff6d6, #f6c445 55%, #ffdf8a); background-clip: text; -webkit-background-clip: text; color: transparent; padding-bottom: .08em; }
+.tools { display: flex; gap: 10px; } .tools button, dialog button { border: 1px solid #6f5cf0; background: #1b1450; border-radius: 10px; padding: 9px 16px; font-size: max(15px, calc(24 * var(--m))); } .tools button:hover, dialog button:hover { background: #35297f; } .tools button[aria-pressed="true"] { background: #f6c445; color: #1b1005; }
+main { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(34 * var(--m)); padding: calc(40 * var(--m)) calc(90 * var(--m)); align-items: center; }
+.card { position: relative; height: min(calc(690 * var(--m)), 100%); min-height: 400px; border-radius: calc(30 * var(--m)); border: calc(4 * var(--m)) solid var(--g); background: linear-gradient(165deg, var(--a), var(--b) 62%); transition: transform .25s cubic-bezier(.2, 1.2, .4, 1), box-shadow .25s; animation: up .7s calc(var(--i) * .09s) cubic-bezier(.2, 1.1, .4, 1) both; overflow: hidden; }
+.card:hover, .card:focus-within { transform: translateY(calc(-16 * var(--m))) scale(1.02); box-shadow: 0 calc(30 * var(--m)) calc(80 * var(--m)) color-mix(in srgb, var(--a) 70%, transparent); }
+.play { position: absolute; inset: 0; width: 100%; border: 0; background: none; text-align: left; display: grid; grid-template-rows: 1fr auto auto auto; gap: calc(10 * var(--m)); padding: calc(34 * var(--m)); padding-bottom: calc(96 * var(--m)); }
+.play svg { width: 100%; height: 100%; min-height: 0; color: var(--g); } .play b { font: 400 max(24px, calc(48 * var(--m)))/1.02 "MM Righteous", sans-serif; text-wrap: balance; } .play i { font-style: normal; color: var(--g); } .play span { font-weight: 500; min-height: 3.8em; }
+.off { border-color: #6a639b; } .off .play svg, .off .play b { opacity: .5; filter: grayscale(.6); } .set { position: absolute; left: calc(34 * var(--m)); bottom: calc(28 * var(--m)); border: 0; background: none; text-decoration: underline; padding: 6px 0; color: #e9e5ff; font-size: max(14px, calc(23 * var(--m))); } .off .set { background: var(--g); color: #1b1005; text-decoration: none; border-radius: 9px; padding: 8px 16px; }
+footer { padding: 0 calc(90 * var(--m)) calc(36 * var(--m)); color: #c5bdf0; font-weight: 500; }
+dialog { margin: auto; border: 3px solid #f6c445; border-radius: 20px; background: #1b1450; color: #fff; padding: 28px 32px; width: min(720px, 92vw); } dialog::backdrop { background: #050417cc; } dialog h2 { font: 400 32px "MM Righteous", sans-serif; margin-bottom: 8px; } dialog p { font-weight: 500; font-size: 19px; } dialog input { width: 100%; margin: 16px 0; padding: 12px 14px; border-radius: 10px; border: 1px solid #6f5cf0; background: #0c0930; font-size: 20px; } dialog form div { display: flex; gap: 12px; justify-content: flex-end; } dialog .go { background: #f6c445; color: #1b1005; } dialog .err { color: #ffb3c0; }
+.turn { transform-origin: 100px 80px; animation: turn 9s linear infinite; } .blink { animation: blink 2.6s calc(var(--i) * .3s) infinite; }
+@keyframes turn { to { transform: rotate(360deg); } } @keyframes blink { 50% { opacity: .35; } } @keyframes up { 0% { transform: translateY(120px); opacity: 0; } }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr 1fr; } } @media (max-width: 640px) { main { grid-template-columns: 1fr; } .card { min-height: 330px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header><h1></h1><div class="tools"><button type="button" data-l="de">Deutsch</button><button type="button" data-l="pl">Polski</button><button type="button" data-full></button></div></header>
+<main></main>
+<footer></footer>
+<dialog><form method="dialog"><h2></h2><p class="how"></p><input name="path" autocomplete="off" spellcheck="false"><p class="err" role="alert"></p><div><button value="clear" class="clear"></button><button value="no" class="no"></button><button value="ok" class="go"></button></div></form></dialog>
+<script src="games.js"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const TX = {
+    de: { h: "Was spielen wir?", full: "Vollbild", foot: "Pfeiltasten wählen, Enter startet. Zurück zur Auswahl: Alt + Pfeil links.", set: "Ort ändern", find: "Spiel einbinden", how: "Adresse der Startseite: ein Dateipfad wie C:\\Spiele\\jeopardy.html oder eine Internetadresse.", ok: "Speichern", no: "Abbrechen", clear: "Zurücksetzen", err: "Das ist kein Dateipfad und keine Internetadresse zu einer Seite." },
+    pl: { h: "W co gramy?", full: "Pełny ekran", foot: "Strzałki wybierają, Enter uruchamia. Powrót do wyboru: Alt + strzałka w lewo.", set: "Zmień miejsce", find: "Podłącz grę", how: "Adres strony startowej: ścieżka do pliku, na przykład C:\\Gry\\jeopardy.html, albo adres internetowy.", ok: "Zapisz", no: "Anuluj", clear: "Przywróć", err: "To nie jest ścieżka do strony ani adres internetowy." },
+  };
+  const ART = {
+    vinyl: '<g class="turn"><circle cx="100" cy="80" r="66" fill="#0a0914" stroke="currentColor" stroke-width="2"/><g fill="none" stroke="#3a3752"><circle cx="100" cy="80" r="57"/><circle cx="100" cy="80" r="48"/><circle cx="100" cy="80" r="39"/><path d="M100 23a57 57 0 0 1 40 17" stroke="#8d86bd" stroke-width="3"/></g><circle cx="100" cy="80" r="25" fill="currentColor"/><path d="M88 72v16M94 66v28M100 74v12M106 66v28M112 72v16" stroke="#1b1450" stroke-width="4" stroke-linecap="round"/></g>',
+    board: '<rect x="18" y="24" width="164" height="112" rx="16" fill="#04101d" stroke="currentColor" stroke-width="4"/>' + [0, 1, 2, 3].map((i) => `<g class="blink" style="--i:${i}"><rect x="32" y="${38 + i * 23}" width="${108 - i * 17}" height="13" rx="3" fill="currentColor"/><rect x="150" y="${38 + i * 23}" width="18" height="13" rx="3" fill="currentColor"/></g>`).join(""),
+    chalk: '<rect x="14" y="20" width="172" height="110" rx="5" fill="#1c4029" stroke="#9c6b3c" stroke-width="8"/><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M36 96l16-44 16 44M42 80h20M84 52v44M84 53c26-6 26 20 2 20 28-2 28 26-2 23M160 60c-24-18-38 4-36 18s20 26 36 8"/></g><path d="M60 138h34" stroke="#fff" stroke-width="7" stroke-linecap="round"/>',
+    grid: [0, 1, 2, 3].map((x) => [0, 1, 2].map((y) => `<rect class="blink" style="--i:${(x * 5 + y * 3) % 7}" x="${20 + x * 41}" y="${26 + y * 37}" width="36" height="31" rx="4" fill="${(x + y) % 4 ? "#0a1a66" : "currentColor"}" stroke="currentColor" stroke-width="2"/>`).join("")).join(""),
+  };
+  let store = {};
+  try { store = JSON.parse(localStorage.getItem("gameshow")) || {}; } catch (e) { store = {}; } // Speicher gesperrt oder leer: Vorgaben
+  store.paths = store.paths || {};
+  const save = () => { try { localStorage.setItem("gameshow", JSON.stringify(store)); } catch (e) { /* ohne Speicher gilt die Wahl nur bis zum Schließen */ } };
+  let lang = store.lang || (/^pl/.test(navigator.language) ? "pl" : "de");
+  const found = {};
+  const target = (g) => store.paths[g.id] || (found[g.id] ? g.path : "");
+  // Windows- und Unix-Pfade in Adressen verwandeln; nur Dateien und Webseiten sind erlaubt
+  function address(v) {
+    v = v.trim().replace(/^"|"$/g, "");
+    if (!v) return "";
+    if (/^[a-z]:[\\/]/i.test(v)) v = "file:///" + v.replace(/\\/g, "/").split("/").map((x, i) => (i ? encodeURIComponent(x) : x)).join("/");
+    else if (v[0] === "/") v = "file://" + v.split("/").map(encodeURIComponent).join("/");
+    let u;
+    try { u = new URL(v, location.href); } catch (e) { return ""; } // keine Adresse
+    if (!/^(file|https?):$/.test(u.protocol) || (u.protocol === "file:" && !/\.html?$/i.test(u.pathname))) return "";
+    return u.href;
+  }
+  function start(g) {
+    const t = target(g);
+    if (!t) return edit(g);
+    const u = new URL(t, location.href);
+    if (g.home) u.searchParams.set("home", location.href.replace(/[?#].*$/, ""));
+    location.href = u.href;
+  }
+  function draw() {
+    const x = TX[lang];
+    document.documentElement.lang = lang;
+    $("h1").textContent = x.h;
+    $("footer").textContent = x.foot;
+    $("[data-full]").textContent = x.full;
+    document.querySelectorAll("[data-l]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === lang));
+    $("main").innerHTML = window.GAMES.map((g, i) => { const on = !!target(g), t = g[lang]; return `<section class="card ${on ? "" : "off"}" style="--a:${g.a};--b:${g.b};--g:${g.g};--i:${i}"><button type="button" class="play" data-i="${i}"><svg viewBox="0 0 200 160" aria-hidden="true">${ART[g.art] || ART.grid}</svg><b>${esc(g.name)}</b><i>${esc(t[0])}</i><span>${esc(t[1])}</span></button><button type="button" class="set" data-e="${i}" ${on ? 'tabindex="-1"' : ""}>${on ? x.set : x.find}</button></section>`; }).join("");
+  }
+  function edit(g) {
+    const d = $("dialog"), x = TX[lang], input = d.querySelector("input"), err = d.querySelector(".err");
+    d.querySelector("h2").textContent = g.name;
+    d.querySelector(".how").textContent = x.how;
+    for (const k of ["ok", "no", "clear"]) d.querySelector(`[value="${k}"]`).textContent = x[k];
+    input.value = store.paths[g.id] || "";
+    err.textContent = "";
+    input.setAttribute("aria-label", x.how);
+    d.querySelector("form").onsubmit = (e) => {
+      const how = e.submitter ? e.submitter.value : "ok";
+      if (how === "ok") { const a = address(input.value); if (!a) { e.preventDefault(); err.textContent = x.err; return; } store.paths[g.id] = a; } else if (how === "clear") delete store.paths[g.id];
+      save();
+      draw();
+    };
+    input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); d.querySelector('[value="ok"]').click(); } };
+    d.showModal();
+    input.focus();
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.i) start(window.GAMES[b.dataset.i]);
+    else if (b.dataset.e) edit(window.GAMES[b.dataset.e]);
+    else if (b.dataset.l) { lang = store.lang = b.dataset.l; save(); draw(); } else if ("full" in b.dataset) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); // vom Browser abgelehnt: bleibt im Fenster
+  });
+  addEventListener("keydown", (e) => {
+    if ($("dialog").open || e.altKey || e.ctrlKey || e.metaKey) return;
+    const l = [...document.querySelectorAll(".play")], i = l.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (d) { e.preventDefault(); l[(i + d + l.length) % l.length || 0].focus(); }
+    else if (e.key.toLowerCase() === "f") $("[data-full]").click();
+  });
+  draw();
+  for (const g of window.GAMES) {
+    if (g.ready) { found[g.id] = true; draw(); } else if (g.probe) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.onload = () => { found[g.id] = true; draw(); };
+      l.href = g.probe;
+      l.media = "print"; // nur nachsehen, ob es da ist
+      document.head.append(l);
+    }
+  }
+})();
+</script>
+</body>
+</html>

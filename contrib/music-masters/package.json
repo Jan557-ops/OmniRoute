@@ -1,0 +1,11 @@
+{
+  "name": "music-masters",
+  "private": true,
+  "type": "module",
+  "description": "Music Masters / Mistrzowie Muzyki: zweisprachige Musikquizshow, läuft ohne Server und ohne Installation",
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "node tests/e2e.mjs",
+    "build": "node tools/build.mjs"
+  }
+}

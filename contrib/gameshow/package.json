@@ -1,0 +1,10 @@
+{
+  "name": "gameshow",
+  "private": true,
+  "type": "module",
+  "description": "Gemeinsame Spielauswahl für die Quizshows, läuft ohne Server und ohne Installation",
+  "scripts": {
+    "test": "node tests/e2e.mjs",
+    "build": "node tools/build.mjs"
+  }
+}
