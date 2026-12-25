@@ -1,0 +1,11 @@
+{
+  "name": "familienquiz",
+  "private": true,
+  "type": "module",
+  "description": "Hallo Halo: zweisprachiges Familienquiz, läuft ohne Server und ohne Installation",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs tests/library.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "build": "node tools/build.mjs"
+  }
+}
