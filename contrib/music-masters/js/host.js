@@ -431,7 +431,7 @@
           .join("")
       );
     });
-    return `<h1>Music Masters, ${H("h.sheet")}</h1><p>${H("h.sheetnote")}</p>${parts.join("")}${table(T("h.spare"), s.spare.map((id) => row(id)).join(""))}`;
+    return `<h1>Music Masters, ${H("h.sheet")}</h1><p>${H("h.sheetnote")}</p>${parts.join("")}${s.spare.length ? table(T("h.spare"), s.spare.map((id) => row(id)).join("")) : ""}`;
   }
   MM.host = {
     desk,

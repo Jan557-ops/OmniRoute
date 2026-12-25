@@ -883,10 +883,9 @@ progress {
 }
 .songs li {
   display: grid;
-  grid-template-columns: 42px minmax(200px, 2.2fr) 56px minmax(
-      120px,
-      1.3fr
-    ) 92px 150px 104px 140px 108px;
+  grid-template-columns:
+    42px minmax(200px, 2.2fr) 56px minmax(120px, 1.3fr)
+    92px 150px 104px 140px 108px;
   gap: 12px;
   align-items: center;
   padding: 7px 12px;
@@ -1864,5 +1863,75 @@ dialog.ask .gorow {
   .print td:first-child {
     width: 30pt;
     font-weight: 700;
+  }
+}
+
+/* ---- Hochkant und sehr schmal: für die Vorschau unterwegs, gespielt wird quer ---- */
+@media (max-aspect-ratio: 2/3) {
+  [data-screen="menu"] {
+    --m: min(100vw / 860, 100vh / 1500);
+  }
+  .stage .menucard {
+    left: calc(330 * var(--u));
+    top: calc(-560 * var(--u));
+    width: calc(1260 * var(--u));
+  }
+  .stage .menucard .record {
+    width: calc(700 * var(--u));
+  }
+  .stage .menucard .logo h1 {
+    font-size: calc(170 * var(--u));
+  }
+  .mm {
+    left: 50%;
+    top: auto;
+    bottom: 5vh;
+    transform: translateX(-50%);
+    width: calc(720 * var(--m));
+  }
+}
+@media (max-width: 560px) {
+  .phead {
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+  }
+  .phead h1 {
+    font-size: 22px;
+    text-align: center;
+  }
+  .phead .btn {
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+  .players li {
+    grid-template-columns: 24px 38px 1fr 1fr 1fr 1fr;
+  }
+  .players .nm {
+    grid-column: 3 / -1;
+  }
+  .players .lng {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+  .players .mv {
+    width: auto;
+    grid-row: 2;
+  }
+  .dock {
+    justify-content: center;
+  }
+  .dock .dm {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .dock .dr {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dock kbd {
+    display: none;
+  }
+  .dock .pkey kbd {
+    display: inline;
   }
 }

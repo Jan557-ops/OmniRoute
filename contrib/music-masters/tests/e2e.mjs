@@ -541,6 +541,7 @@ const T = {
     await test("Auftakt");
     await press("Enter");
     await press(" ");
+    await p.waitForFunction(() => MM.app.session.state.phase === "play"); // Laden dauert unter Last länger
     await sleep(1100);
     await test("Musik");
     await press("8");
