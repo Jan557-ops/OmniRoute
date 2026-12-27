@@ -1,4 +1,4 @@
-/** Erzeugt zwei gut gefüllte Test-Spielstände (frei erfundene Personen) für den Oberflächentest: node tests/e2e/seed.ts <ordner> */
+/** Erzeugt gut gefüllte Test-Spielstände (frei erfundene Personen) für den Oberflächentest: node tests/e2e/seed.ts <ordner> */
 import { writeFileSync } from "node:fs";
 import { dumpCareer } from "../../server/db/history.ts";
 import { previewImport, type ImportKind } from "../../server/import.ts";
@@ -15,5 +15,8 @@ for (const [mode, input] of [["player", { ...player, name: "Mika Testmann" }], [
   for (const [i, o] of ["FC Augsburg", "1. FC Union Berlin", "SV Werder Bremen"].entries()) w.run("match.plan", { date: addDays(c.game_date, 5 + i * 7), competition: w.store.one("SELECT name FROM competition WHERE id=(SELECT league_id FROM season WHERE career_id=? AND status='active')", w.id)!.name, opponent: o, venue: i % 2 ? "A" : "H", derby: i === 0 });
   w.run("person.save", { name: "Toni Beispiel", role: "family", bio: "Partnerin seit 2025" });
   if (mode === "player") { w.run("national.callup", { result: "nominated", window: c.game_date.slice(0, 7) }); imp("offers", [{ club: "RB Leipzig", wage: 60000, years: 4, fee: 20000000 }]); }
+  if (mode === "player") for (const [i, position] of ["TW", "IV", "IV", "LV", "RV", "ZDM", "ZM", "ZOM", "LF", "RF", "TW", "ZM", "ST"].entries()) w.run("team.save", { name: `Teo Muster${"abcdefghijklm"[i]}`, position, overall: 84 - i, shirt_number: i + 20, lineup: i < 10 ? "start" : "bench" });
   writeFileSync(`${dir}/${mode}.json`, JSON.stringify(dumpCareer(w.store, w.id))); w.store.close();
 }
+// Eine abgeschlossene erste Saison, zu der es einen echten Spielplan gibt.
+{ const w = setup({ ...player, name: "Mika Testmann", club: { name: "1. FC Union Berlin", league: "Bundesliga" } }); w.run("time.to", { date: "2027-06-20" }); w.run("season.close", { final_rank: 8, titles: [], awards: [], next_start: "2027-07-01" }); writeFileSync(`${dir}/union.json`, JSON.stringify(dumpCareer(w.store, w.id))); w.store.close(); }

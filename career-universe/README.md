@@ -35,7 +35,10 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - Trikottausch kostet Spielgeld vom privaten Konto. Der Preis richtet sich nach Gegner und Bedeutung des Spiels und ist erfunden. Tauschen geht nur bei Spielen, die einzeln eingetragen sind.
 - Kleine Entscheidungen (Autogramm, Wette, Trikottausch) verfallen am nächsten Tag ohne Folgen. Wie oft sie kommen, steht in den Realismus-Einstellungen; 0 schaltet sie ab.
 - Dein Umfeld kennt nur Spiele, die eingetragen sind. Kommt ein Termin erst kurz vorher dazu, werden Verabredungen an dem Tag abgesagt.
-- Wappen, Pokale und Trikots sind selbst gezeichnete Platzhalter in Vereinsfarben, keine Nachbildungen.
+- Wappen und Pokale sind selbst gezeichnete Platzhalter in Vereinsfarben. Trikots gibt es je Verein und Nation als Heim- und Auswärtstrikot in den echten Farben (`server/data/kits.ts`), Bundesligisten angelehnt an 2026/27, andere mit dem üblichen Vereinsmuster. Ohne Wappen, Sponsoren und Herstellerzeichen.
+- **Echter Spielplan:** `server/data/schedules.ts` enthält Termine und Gegner ohne Ergebnisse, aktuell 1. FC Union Berlin 2026/27 (Stand 27.12.2026). Im Matchday Center lädt man ihn in die passende Saison. Einige Termine der Rückrunde waren noch nicht genau angesetzt.
+- **Frühere Saisons** lassen sich im Matchday Center nachtragen. Das ändert Statistik und Vitrine, erzeugt aber keine Nachrichten, Zahlungen oder Aufgaben.
+- **Mannschaft** (Spielerkarriere): Startelf, Bank und Reserve mit Position und Rating, von Hand, als Liste oder per Foto. Fehlende Werte bleiben leer und werden nicht geschätzt.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
 - Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
 - **Heimat und Wohnorte:** Unter Einstellungen, Profil & Umfeld steht, wo du aufgewachsen bist und was dein Umfeld sonst wissen soll. Familie und Freunde wohnen ohne eigene Angabe dort, bei mehreren Orten hat jede Person einen festen davon; Partnerin oder Partner lebt ohne Angabe bei dir. Ob jemand in der Nähe wohnt, wird am Vereinsnamen erkannt. Wer weiter weg wohnt, schlägt nichts Spontanes vor und kommt frühestens am nächsten Tag.

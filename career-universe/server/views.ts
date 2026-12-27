@@ -1,4 +1,6 @@
 import { schedule } from "./engine/schedule.ts";
+import { openGames, scheduleOf } from "./engine/matches.ts";
+import { teamView } from "./engine/team.ts";
 import { OUTINGS } from "./data/outings.ts";
 import { inMood, outingsFor, remote } from "./engine/outings.ts";
 import { abroad, farFrom, homeOf, origin } from "./engine/homes.ts";
@@ -74,7 +76,7 @@ function dashboard(c: Ctx) {
   const mvs = c.all("SELECT date, value FROM metric WHERE career_id=? AND name='market_value' ORDER BY date DESC LIMIT 24").reverse();
   return {
     profile: p ? { ...p, age: c.age() } : null, age: c.age(), state: st, contract: contract ? { ...contract, club: c.one("SELECT name FROM club WHERE career_id=? AND id=?", contract.club_id)?.name, months: monthsBetween(c.date, contract.end_date) } : null,
-    next: withClub(map, c.all(`${MATCH} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 4`, c.date)), overdue: c.all(`${MATCH} AND m.status='planned' AND m.date<? ORDER BY m.date`, c.date), last: withClub(map, played.slice(0, 5)), form: formOf(c),
+    next: withClub(map, c.all(`${MATCH} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 4`, c.date)), overdue: c.all(`${MATCH} AND m.status='planned' AND m.season_id=? AND m.date<? ORDER BY m.date`, c.season.id, c.date), last: withClub(map, played.slice(0, 5)), form: formOf(c),
     formCurve: played.filter((m) => m.rating != null || mode === "coach").slice(0, 12).reverse().map((m) => ({ date: m.date, opponent: m.opponent, rating: m.rating, gf: m.gf, ga: m.ga, points: m.gf > m.ga ? 3 : m.gf === m.ga ? 1 : 0 })),
     totals: aggregate(season as any, mode, base as any), rank: coach.currentRank(c), standing: own < 0 ? standing.slice(0, 5) : standing.slice(Math.max(0, own - 2), Math.max(5, own + 3)), leagueName: c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name ?? null,
     marketValue: mvs, assets: a, goals: c.career.goals, tasks: c.all("SELECT * FROM task WHERE career_id=? AND status='open' ORDER BY due IS NULL, due, rowid LIMIT 12"), news: c.all("SELECT * FROM news WHERE career_id=? ORDER BY date DESC, importance DESC, rowid DESC LIMIT 6"),
@@ -93,6 +95,8 @@ function matchday(c: Ctx) {
   const money = c.all("SELECT source_id, amount, description FROM txn WHERE career_id=? AND source_type='match' AND reversed=0 AND account='personal'");
   return {
     matches: ms.map((m) => ({ ...m, lineup: lineups.filter((l) => l.mid === m.id), effects: effects.filter((e) => e.source_id === m.id && e.target !== "playerMorale"), money: money.filter((t) => t.source_id === m.id) })),
+    // Frühere Saisons: ansehen, Ergebnisse nachtragen, Trikots dazuholen. plan ist der echte Spielplan, soweit einer hinterlegt ist.
+    seasons: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? ORDER BY s.start_date DESC").map((s) => { const now = s.id === c.season.id, plan = scheduleOf(c, s), open = plan ? openGames(c, s, plan) : []; return { id: s.id, label: s.label, start: s.start_date, end: s.end_date, club: now ? (c.club()?.name ?? null) : s.club, now, plan: open.length ? { games: open.length, loose: open.filter((g) => g.loose).length } : null, matches: now ? [] : withClub(map, c.all(`${MATCH} AND m.season_id=? ORDER BY m.date DESC, m.rowid DESC`, s.id)).map((m) => ({ ...m, lineup: [], effects: [], money: [] })) }; }),
     competitions: c.all("SELECT id,name,type FROM competition WHERE career_id=? ORDER BY type='league' DESC, name"), league: c.one("SELECT id,name FROM competition WHERE career_id=? AND id=?", c.season.league_id) ?? null,
     clubs: c.all("SELECT name, league_id FROM club WHERE career_id=? ORDER BY name"), standing: c.all("SELECT * FROM standing WHERE career_id=? AND season_id=? AND competition_id=? ORDER BY rank", c.season.id, c.season.league_id), season: { label: c.season.label, start: c.season.start_date, end: c.season.end_date }, date: c.date,
     squad: c.isPlayer ? [] : coach.squad(c).map((p) => ({ id: p.id, name: p.name, position: p.position, overall: p.overall, injury_until: p.injury_until })), lastLineup: last ? c.all("SELECT person_id, started, minutes, slot FROM match_player WHERE career_id=? AND match_id=?", last.id) : [],
@@ -232,7 +236,7 @@ function saves(c: Ctx) {
 const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, home: origin(c), notes: c.career.settings?.notes ?? "", overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
 const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
-export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
+export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, team: teamView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {
   if (!Object.hasOwn(VIEWS, name)) throw new UserError("Unbekannte Ansicht");
   return VIEWS[name]!(new Ctx(store, careerId));

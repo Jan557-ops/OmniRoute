@@ -48,7 +48,8 @@ export function clubPeople(ctx: Ctx, clubId: string, o: { coach?: string; rel?: 
   if (!has("board")) addPerson(ctx, "board", { club_id: clubId, rel: 52, age: [48, 70] });
 }
 export function leaveClubPeople(ctx: Ctx, clubId: string) {
-  for (const p of ctx.all("SELECT * FROM person WHERE career_id=? AND club_id=? AND active=1 AND role IN ('coach','teammate','board','squad','staff')", clubId)) ctx.save("person", p.id, { role: "former", former_role: p.role, left_date: ctx.date });
+  for (const p of ctx.all("SELECT * FROM person WHERE career_id=? AND club_id=? AND active=1 AND role IN ('coach','teammate','board','squad','staff')", clubId)) ctx.save("person", p.id, { role: "former", former_role: p.role, left_date: ctx.date, lineup: null });
+  if (ctx.isPlayer) ctx.save("person", ctx.career.person_id, { lineup: null });
 }
 export function seedPrivatePeople(ctx: Ctx) {
   const parts = ctx.self().name.trim().split(/\s+/), lastName = parts.length > 1 ? parts.at(-1) : undefined;

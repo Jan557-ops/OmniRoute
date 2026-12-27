@@ -137,6 +137,9 @@ export const DUNNO: Record<"near" | "work" | "formal", string[]> = { near: ["Puh
 export const AGAIN: Record<"near" | "work" | "formal", string[]> = { near: ["Hatten wir das nicht gerade erst? 😄", "Du wiederholst dich"], work: ["Das hatten wir doch gerade erst.", "Da hat sich seit dem letzten Mal nichts geändert."], formal: ["Darüber haben wir erst kürzlich gesprochen."] };
 export const group = g;
 export const pickFor = <T>(m: Record<string, T>, v: Voice): T => m[v] ?? m[g(v)]!;
+/** Ohne Claude erkennt die App einen Witz nur an typischen Mustern, die Reaktion passt dann auf jeden. */
+export const JOKE = /\b(flach)?witz\b|\bwortspiel|\bbadumm?\b|\btreffen sich (zwei|2)\b|\bkennst du (den|schon den)\b|\bwas (macht|sagt|ist|liegt) (ein|eine|der|die|das) [^?]{3,60}\?\s*\S|\b(sagt|sagte|sprach) (der|die|das) \p{L}+[.!)😂🤣😄😏\s]*$/iu;
+export const JOKED: Record<"near" | "work", string[]> = { near: ["Raus. Sofort raus", "Ok der war so schlecht, dass er schon wieder gut ist", "Ich hab gelacht und ich hasse es", "Den erzählst du aber keinem anderen, ja?", "Warte, ich such noch den Lacher. Ah da, unterm Sofa", "Dafür kochst du heute", "Der hatte schon einen Bart, als deine Oma jung war", "3 von 10. Der eine Punkt extra ist Mitleid", "Hast du den ganzen Tag dran gesessen? 😂", "Ich kann den überbieten, aber dann reden wir nie wieder miteinander"], work: ["Den lass ich mal so stehen.", "Bleib beim Fußball.", "Der war schwach. Weitermachen."] };
 export const HEART = /^[\s<3❤️♥😘🥰😍💙💛💚🖤💋xX]+$/u;
 
 /* ───────── Doppeltes erkennen ───────── */

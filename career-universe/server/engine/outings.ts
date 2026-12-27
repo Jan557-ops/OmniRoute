@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { closeMates } from "./team.ts";
 import { addDays, ageAt, diffDays, fmtDate, isIsoDate, weekday } from "../../shared/dates.ts";
 import { OUTINGS, type Outing, type PlanKind } from "../data/outings.ts";
 import { AFTER_OUTING, SILENCE, SMALLTALK, type Moment, type Talk } from "../data/smalltalk.ts";
@@ -158,7 +159,9 @@ export function dailyNear(ctx: Ctx) {
   const days = schedule(ctx, ctx.date, 9), today = days[0]!, next = ctx.one("SELECT opponent, venue FROM match WHERE career_id=? AND status='planned' AND date=? LIMIT 1", addDays(ctx.date, 1)), rest = nextFree(days, ctx.date), rush = crowded(ctx), mood = moodOf(today), gone = today.kind === "travel" || today.kind === "trip" || (today.kind === "match" && !!today.away);
   const m: Moment = { month: Number(ctx.date.slice(5, 7)), weekday: weekday(ctx.date), match: !!next, away: next?.venue === "A", gone, today: today.kind === "match", work: works(days[1]!.kind), duty: works(today.kind), clear: !days.slice(0, 5).some((d) => d.kind === "match") };
   const trip = awayOn(ctx, ctx.date), base = { opp: today.opp ?? next?.opponent, time: today.time, day: rest && dayName(rest.date), round: today.round }, big = today.big && !today.played ? (today.kind === "match" ? "day" : "eve") as "day" | "eve" : undefined;
+  const mates = closeMates(ctx);
   for (const p of ctx.people("family", "friend", "teammate")) {
+    if (p.role === "teammate" && !mates.has(p.id)) continue;
     if (trip?.people.includes(p.id)) continue; // Wer neben dir sitzt, schreibt dir nicht.
     const v = voiceOf(p), pool = SMALLTALK[v as keyof typeof SMALLTALK]; if (!pool) continue;
     const rng = ctx.rng("near", p.id, ctx.date), roll = rng.next(), went = ctx.one("SELECT id FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND status='done' AND date=?", p.id, addDays(ctx.date, -1));

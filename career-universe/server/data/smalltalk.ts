@@ -9,6 +9,12 @@ const winter = (m: Moment) => m.month >= 11 || m.month <= 2, summer = (m: Moment
 
 export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "family" | "mate", Talk[]> = {
   partner: [
+    say("Unser Toaster hat gekündigt. Er fühlt sich ausgebrannt", ["Der hatte halt genug auf der Kruste", "Ok, der war gut. Hasse ich"], ["Dann toasten wir auf ihn", "Du bist unmöglich 😂"]),
+    say("Der Salat hat sich gerade beschwert. Er fühlt sich angemacht", ["Der soll mal einen kühlen Kopf bewahren", "Kopfsalat. Ich fass es nicht"], ["Sag ihm, er ist noch grün hinter den Ohren", "Hab ich. Jetzt welkt er"]),
+    say("Ich hab heute einen Bäcker getroffen, der wollte mit mir abhängen. Hatte aber keinen Teig", ["Du verwechselst da was, aber mach weiter", "Ich hab Brötchen verdient, wart's ab"], ["Der backt dann eben kleinere Brötchen", "Ok, eins zu null für dich"]),
+    say("Wetten, ich krieg dich heute mit einem Flachwitz zum Lachen", ["Schieß los", "Nee, ich warte, bis du trinkst"], ["Niemals", "Was ist orange und läuft den Berg hoch? Eine Wanderine. Ich hab's gesehen, du hast gegrinst"]),
+    say("Ich hab dem Staubsauger einen Namen gegeben. Er heißt jetzt Saugmund Freud", ["Und was sagt er zu meiner Kindheit?", "Dass da noch Krümel liegen"], ["Den lass ich dir nicht durchgehen", "Zu spät, er liegt schon auf der Couch"]),
+    say("Ich hab beschlossen, wir ziehen einen Tag lang nur Gelb an", ["Bin dabei. Zwei Bananen", "Ich mein das ernst. Such schon mal Socken"], ["Gelb gab's am Wochenende schon genug", "Dann bin ich eben der Schiri"]),
     say("Ganz schön still hier ohne dich", ["Bald bin ich zurück", "Bring Kekse mit"], ["Genieß die Ruhe", "Tu ich. Bisschen"], { when: away }),
     say("Hast du meine Kopfhörer gesehen", ["Liegen auf dem Sofa", "Du bist ein Schatz"], ["Nope", "Dann sind sie jetzt offiziell weg"]),
     say("Ich steh im Supermarkt. Brauchen wir was?", ["Milch und Kaffee", "Kaffee war klar"], ["Überrasch mich", "Das hast du letztes Mal bereut"]),

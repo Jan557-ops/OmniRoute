@@ -15,6 +15,7 @@ import { matchMoment } from "./moments.ts";
 import { addAward, sameTitle } from "./season.ts";
 import { matchInterview } from "./interviews.ts";
 import { money } from "./fmt.ts";
+import { type Schedule, SCHEDULES } from "../data/schedules.ts";
 
 const STAT = ["minutes", "started", "goals", "assists", "rating", "yellow", "red", "captain", "motm", "injury", "injury_days", "special", "table_rank", "formation", "tactic", "possession", "shots", "shots_on", "opp_shots", "xg", "opp_xg", "passes", "corners", "fouls", "attendance", "pens"] as const;
 
@@ -26,20 +27,41 @@ export function competitionId(ctx: Ctx, name: string, type?: string): string {
 }
 const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: normRound(i.round), derby: i.derby ? 1 : 0 });
 
+/** Die Saison, in der ein Spiel liegt. Frühere Saisons der Karriere gehören dazu, künftige gibt es noch nicht. */
+function seasonFor(ctx: Ctx, date: string, m?: Row): Row {
+  const s = m ? ctx.get("season", m.season_id, "Saison") : date >= ctx.season.start_date ? ctx.season : ctx.one("SELECT * FROM season WHERE career_id=? AND start_date<=? AND end_date>=?", date, date);
+  if (!s || date < s.start_date || date > s.end_date) throw new UserError(m && s && s.id !== ctx.season.id ? `Das Datum liegt außerhalb der Saison ${s.label}.` : "Das Datum liegt außerhalb der laufenden Saison. Nutze den Saisonwechsel oder korrigiere das Datum.");
+  return s;
+}
+const clubIn = (ctx: Ctx, s: Row) => (s.id === ctx.season.id ? ctx.career.club_id : (s.club_id ?? ctx.career.club_id));
 export function planMatch(ctx: Ctx, i: Row): Row {
-  if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Datum liegt außerhalb der laufenden Saison.");
+  const s = seasonFor(ctx, i.date);
   if (ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND opponent=? COLLATE NOCASE", i.date, i.team ?? "club", i.opponent.trim())) throw new UserError(`Die Begegnung gegen ${i.opponent} am selben Tag ist bereits eingetragen.`);
-  return ctx.add("match", { ...baseRow(ctx, i), season_id: ctx.season.id, club_id: ctx.career.club_id, status: "planned" });
+  return ctx.add("match", { ...baseRow(ctx, i), season_id: s.id, club_id: clubIn(ctx, s), status: "planned" });
+}
+/** Lädt einen echten Spielplan in die passende Saison. Ohne Ergebnisse, und was schon eingetragen ist, bleibt unverändert. */
+export function loadSchedule(ctx: Ctx, seasonId: string): { added: number; loose: number } {
+  const s = ctx.get("season", seasonId, "Saison"), plan = scheduleOf(ctx, s); if (!plan) throw new UserError("Für diese Saison gibt es keinen echten Spielplan.");
+  const l = openGames(ctx, s, plan);
+  for (const g of l) planMatch(ctx, { ...g, team: "club", derby: false });
+  if (s.id === ctx.season.id) ctx.closeTasks("first-fixture");
+  return { added: l.length, loose: l.filter((g) => g.loose).length };
+}
+export const scheduleOf = (ctx: Ctx, s: Row): Schedule | undefined => { const club = ctx.one("SELECT name FROM club WHERE career_id=? AND id=?", clubIn(ctx, s))?.name; return SCHEDULES.find((x) => x.club === club && x.season === s.label); };
+/** Was vom echten Spielplan noch fehlt. Gleiche Paarung, gleicher Ort und Wettbewerb gilt als eingetragen, auch an einem anderen Tag. */
+export function openGames(ctx: Ctx, s: Row, plan: Schedule) {
+  const have = ctx.all("SELECT m.date, m.opponent, m.venue, k.name comp FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.season_id=? AND m.team='club'", s.id);
+  return plan.games.filter((g) => g.date >= s.start_date && g.date <= s.end_date && (s.id !== ctx.season.id || g.date >= ctx.date) && !have.some((m) => m.date === g.date || (m.comp === g.competition && m.venue === g.venue && m.opponent.toLowerCase() === g.opponent.toLowerCase())));
 }
 /** Ändert eine geplante Begegnung. Nachrichten zum alten Termin verschwinden, die Neuigkeit geht frisch raus. */
 export function updateFixture(ctx: Ctx, i: Row): Row {
   const m = ctx.get("match", i.id, "Begegnung");
   if (m.status !== "planned") throw new UserError("Das Spiel ist schon gespielt. Ändere es über das Ergebnis.");
-  if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Datum liegt außerhalb der laufenden Saison.");
+  const now = seasonFor(ctx, i.date, m).id === ctx.season.id;
   if (ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND id<>?", i.date, i.team ?? "club", m.id)) throw new UserError("An diesem Tag ist schon ein anderes Spiel eingetragen.");
   const moved = i.date !== m.date || i.opponent.trim() !== m.opponent || i.venue !== m.venue;
   ctx.save("match", m.id, baseRow(ctx, i));
-  if (moved) { revertSource(ctx, "fixture", m.id); ctx.closeTasks(`match:${m.id}`); fixtureNews(ctx, [m.id]); if (i.date <= ctx.date) resultTask(ctx, ctx.get("match", m.id)); }
+  if (moved && now) { revertSource(ctx, "fixture", m.id); ctx.closeTasks(`match:${m.id}`); fixtureNews(ctx, [m.id]); if (i.date <= ctx.date) resultTask(ctx, ctx.get("match", m.id)); }
   return m;
 }
 export const resultTask = (ctx: Ctx, m: Row) => ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });
@@ -48,8 +70,8 @@ export function matchdayNote(ctx: Ctx, m: Row) {
   const c = ctx.get("competition", m.competition_id), big = weight(c.name, c.type, m.round), stage = split(m.round).name;
   ctx.note("matchday", big >= 2 && stage ? `${stage === "Finale" ? "Heute ist das Finale" : `Heute ist ${stage}`} ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}` : `Heute ist Spieltag: ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`, `matchday?id=${m.id}`, { level: big >= 2 ? 3 : 2, detail: `${stageOf({ comp: c.name, round: m.round })}. Spiel es in EA FC und trag danach das Ergebnis ein.`, src: { type: "fixture", id: m.id } });
 }
-function validate(ctx: Ctx, i: Row) {
-  if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Spieldatum liegt außerhalb der laufenden Saison. Nutze den Saisonwechsel oder korrigiere das Datum.");
+function validate(ctx: Ctx, i: Row, m?: Row): Row {
+  const s = seasonFor(ctx, i.date, m);
   if (ctx.isPlayer) {
     if ((i.goals ?? 0) > i.gf) throw new UserError("Du kannst nicht mehr Tore erzielt haben als deine Mannschaft.");
     if ((i.goals ?? 0) + (i.assists ?? 0) > i.gf) throw new UserError("Tore und Vorlagen zusammen übersteigen die Tore deiner Mannschaft.");
@@ -61,22 +83,22 @@ function validate(ctx: Ctx, i: Row) {
     if (l.filter((x) => x.started).length > 11) throw new UserError("Es können höchstens elf Spieler beginnen.");
     if (new Set(l.map((x) => x.person_id)).size !== l.length) throw new UserError("Ein Spieler ist doppelt aufgestellt.");
   }
+  return s;
 }
 export function saveMatch(ctx: Ctx, i: Row): Row {
-  validate(ctx, i);
-  const existing = i.id ? ctx.get("match", i.id, "Begegnung") : undefined;
+  const existing = i.id ? ctx.get("match", i.id, "Begegnung") : undefined, s = validate(ctx, i, existing);
   if (existing?.status === "played") return editMatch(ctx, existing, i);
   if (!existing && ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND status='played'", i.date, i.team ?? "club")) throw new UserError("Für diesen Tag ist bereits ein Spiel gespeichert. Bearbeite die vorhandene Begegnung.");
   const row: Row = { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, status: "played" };
   let id: string;
   if (existing) { id = existing.id; ctx.save("match", id, row); }
-  else id = ctx.add("match", { ...row, season_id: ctx.season.id, club_id: ctx.career.club_id }).id;
+  else id = ctx.add("match", { ...row, season_id: s.id, club_id: clubIn(ctx, s) }).id;
   setLineup(ctx, id, i.lineup);
   ctx.closeTasks(`match:${id}`);
   ctx.store.run("DELETE FROM alert WHERE career_id=? AND source_type='fixture' AND source_id=?", ctx.id, id);
   ctx.feed = ctx.feed.filter((f) => f.kind !== "matchday");
   const m = ctx.get("match", id);
-  applyMatch(ctx, m);
+  if (s.id === ctx.season.id) applyMatch(ctx, m); // Nachträge aus früheren Saisons zählen nur für Statistik und Vitrine, heute bewegt das niemanden mehr.
   return m;
 }
 const pick = (i: Row) => Object.fromEntries(STAT.map((k) => [k, i[k] === "" ? null : (i[k] ?? (["captain", "motm"].includes(k) ? 0 : null))]));
@@ -85,11 +107,12 @@ function setLineup(ctx: Ctx, matchId: string, lineup?: Row[]) {
   for (const l of lineup ?? []) if (l.started || l.minutes > 0) ctx.add("match_player", { match_id: matchId, person_id: l.person_id, started: l.started ? 1 : 0, minutes: l.minutes ?? 0, goals: l.goals ?? 0, assists: l.assists ?? 0, rating: l.rating ?? null, slot: l.slot ?? null });
 }
 function editMatch(ctx: Ctx, m: Row, i: Row): Row {
+  const live = m.season_id === ctx.season.id || !!ctx.one("SELECT id FROM effect_log WHERE career_id=? AND source_type='match' AND source_id=?", m.id);
   undoMatchEffects(ctx, m);
   ctx.save("match", m.id, { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, revision: m.revision + 1 });
   setLineup(ctx, m.id, i.lineup);
   const next = ctx.get("match", m.id);
-  applyMatch(ctx, next);
+  if (live) applyMatch(ctx, next);
   return next;
 }
 function undoMatchEffects(ctx: Ctx, m: Row) {
@@ -102,8 +125,8 @@ export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
   if (m.status === "played") {
     undoMatchEffects(ctx, m);
     for (const x of ctx.all("SELECT id FROM moment WHERE career_id=? AND source_type='match' AND source_id=?", id)) { revertSource(ctx, "moment", x.id); ctx.store.run("DELETE FROM moment WHERE id=?", x.id); }
-    dropJerseys(ctx, id);
   }
+  if (!keepFixture || m.season_id === ctx.season.id) dropJerseys(ctx, id); // In einer früheren Saison bleibt das Trikot, auch wenn nur das Ergebnis verschwindet.
   if (keepFixture) {
     ctx.store.run("DELETE FROM match_player WHERE match_id=?", id);
     ctx.save("match", id, { ...Object.fromEntries(STAT.map((k) => [k, ["captain", "motm"].includes(k) ? 0 : null])), gf: null, ga: null, status: "planned", revision: m.revision + 1 });

@@ -1,7 +1,6 @@
 import { useId } from "react";
-import type { Any } from "./api.tsx";
 
-/** Alle Pokale und Trikots sind eigene Zeichnungen, keine Nachbildungen echter Trophäen, Wappen oder Trikots. */
+/** Alle Pokale sind eigene Zeichnungen, keine Nachbildungen echter Trophäen. */
 export type Cup = "schale" | "pokal" | "henkel" | "supercup" | "welt" | "ball" | "schuh" | "stern" | "tafel";
 export function cupOf(kind: string, name: string): Cup {
   const n = name.toLowerCase();
@@ -28,31 +27,6 @@ export function Trophy({ type, size = 120 }: { type: Cup; size?: number }) {
       {type === "schuh" && <><path d="M22 58c-1-14 6-24 14-26l10 2c3 12 10 18 22 22l22 7c9 3 13 9 12 17l-1 4H24c-3-8-2-17-2-26Z" fill={m} {...edge} /><path d="M50 46l8-7M57 52l8-7M65 56l7-7" stroke="#fff" strokeWidth="2.600" strokeLinecap="round" /><path d="M23 76h79" stroke={c} strokeWidth="1.400" />{[30, 44, 74, 90].map((x) => <rect key={x} x={x} y="84" width="7" height="7" rx="2" fill={b} stroke={c} />)}<path d="M54 91h12l4 21H50Z" fill={m} {...edge} />{base}</>}
       {type === "stern" && <>{star(60, 48, 38)}<path d="M54 74h12l6 38H48Z" fill={m} {...edge} />{base}</>}
       {type === "tafel" && <><path d="M28 14h64v58c0 16-18 24-32 32-14-8-32-16-32-32Z" fill="#3a2d20" stroke="#120d08" /><path d="M35 21h50v49c0 12-14 18-25 25-11-7-25-13-25-25Z" fill={m} {...edge} />{star(60, 46, 14)}<path d="M46 70h28M50 77h20" stroke={c} strokeWidth="1.600" />{base}</>}
-    </svg>
-  );
-}
-const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]; return (r * 0.299 + g * 0.587 + b * 0.114) / 255; };
-/** Trikot von hinten in den Vereinsfarben. look wählt eins von sechs einfachen Mustern. */
-export function Shirt({ j, size = 230 }: { j: Any; size?: number }) {
-  const id = useId(), a: string = /^#[0-9a-f]{6}$/i.test(j.color1) ? j.color1 : "#3a4754", b: string = /^#[0-9a-f]{6}$/i.test(j.color2) ? j.color2 : "#eef2f5", busy = [1, 2].includes(j.look), ink = Math.abs(lum(a) - lum(b)) > 0.3 && !busy ? b : lum(a) > 0.55 ? "#14181d" : "#ffffff", halo = busy ? (ink === "#ffffff" ? "#14181d" : "#ffffff") : "none";
-  const body = "M70 22 96 12c8 9 40 9 48 0l26 10 46 34-24 38-20-12v136H68V82L48 94 24 56Z", name = String(j.who ?? "").trim().split(/\s+/).at(-1)!.toUpperCase().slice(0, 13);
-  return (
-    <svg width={size} height={(size * 232) / 240} viewBox="0 0 240 232" role="img" aria-label={`Trikot ${j.team}${j.who ? `, ${j.who}` : ""}${j.number ? `, Nummer ${j.number}` : ""}`} className="block">
-      <defs><clipPath id={id}><path d={body} /></clipPath><linearGradient id={`${id}g`} x1="0" x2="1"><stop offset="0" stopColor="#000" stopOpacity=".28" /><stop offset=".3" stopColor="#fff" stopOpacity=".07" /><stop offset=".62" stopColor="#000" stopOpacity=".02" /><stop offset="1" stopColor="#000" stopOpacity=".32" /></linearGradient></defs>
-      <g clipPath={`url(#${id})`}>
-        <rect width="240" height="232" fill={a} />
-        {j.look === 1 && [68, 108, 148].map((x) => <rect key={x} x={x + 10} width="17" height="232" fill={b} />)}
-        {j.look === 2 && [92, 132, 172].map((y) => <rect key={y} y={y} width="240" height="19" fill={b} />)}
-        {j.look === 3 && <path d="M60 236 158 0h22L82 236Z" fill={b} opacity=".85" />}
-        {j.look === 4 && <><path d="M0 0h68v232H0ZM172 0h68v232h-68Z" fill={b} /></>}
-        {j.look === 5 && <path d="M0 0h240v50H0Z" fill={b} opacity=".9" />}
-        <path d="M24 56 48 94l6-4L31 51ZM216 56l-24 38-6-4 23-39Z" fill={j.look === 4 ? a : b} /><path d="M68 211h104v7H68Z" fill={b} />
-        <rect width="240" height="232" fill={`url(#${id}g)`} />
-        <path d="M68 82c6 20 6 40 2 60M172 82c-6 20-6 40-2 60M92 218c4-14 3-26 0-36" fill="none" stroke="#000" strokeOpacity=".18" strokeWidth="3" />
-      </g>
-      <path d="M96 12c8 9 40 9 48 0" fill="none" stroke={b} strokeWidth="5" /><path d={body} fill="none" stroke="#000" strokeOpacity=".45" strokeWidth="1.500" strokeLinejoin="round" />
-      <g fill={j.look === 5 && lum(b) > 0.55 ? "#14181d" : j.look === 5 ? "#ffffff" : ink} stroke={halo} strokeWidth={busy ? 3 : 0} paintOrder="stroke" fontFamily="Archivo Variable, sans-serif" textAnchor="middle" fontWeight="800">{name && <text x="120" y="50" fontSize={name.length > 9 ? 13 : 16} letterSpacing="1">{name}</text>}</g>
-      {j.number && <text x="120" y="144" fontSize="84" fill={ink} stroke={halo} strokeWidth={busy ? 5 : 0} paintOrder="stroke" fontFamily="Archivo Variable, sans-serif" fontWeight="800" textAnchor="middle" style={{ fontStretch: "85%" }}>{j.number}</text>}
     </svg>
   );
 }

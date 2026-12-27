@@ -200,4 +200,12 @@ CREATE TABLE jersey(${own}, match_id ${ref("match")}, kind TEXT NOT NULL, who TE
 ALTER TABLE person ADD COLUMN home TEXT;
 `,
   },
+  {
+    version: 13,
+    name: "trikotart_und_mannschaft",
+    sql: `
+ALTER TABLE jersey ADD COLUMN kit TEXT;
+ALTER TABLE person ADD COLUMN lineup TEXT;
+`,
+  },
 ];

@@ -11,7 +11,7 @@ import { applyEffects } from "./effects.ts";
 import { askedPlan, dayFull, heard, inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
 import type { PlanKind } from "../data/outings.ts";
 import { abroad } from "./homes.ts";
-import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
+import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, JOKE, JOKED, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
 
 export interface Option { id: string; label: string; effects?: string[]; reply?: string; memory?: [string, number] }
 export function deliver(ctx: Ctx, person: Row | undefined, text: string, o: { options?: Option[]; channel?: "chat" | "email"; subject?: string; src?: Source; link?: string; sender?: string } = {}): Row {
@@ -138,7 +138,7 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   const question = /\?\s*$/.test(text.trim());
   // Vorschlag wie „lass was essen gehen“: Unter dem Chat erscheint die Auswahl. Gebucht wird erst, was du dort bestätigst.
   const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date, ctx.date, abroad(ctx)).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
-  const me = { ...p, id: p.id } as Row, plain = aiReply ? null : askedPlan(ctx, me, text) ?? heard(ctx, me, text);
+  const me = { ...p, id: p.id } as Row, plain = aiReply ? null : JOKE.test(text) && !kind && group(v) !== "formal" ? say(ctx, p, JOKED[group(v) as "near" | "work"], "joke") : askedPlan(ctx, me, text) ?? heard(ctx, me, text);
   const reply = aiReply ?? (plan ? (yes ? (dayFull(ctx, me, plan, text)?.text ?? sayWhere(ctx, p)) : sayNo(ctx, p)) : plain ? plain : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
   // Mehrere kurze Nachrichten kommen einzeln an, wie im echten Chat.
   const lines = aiReply ? reply.split("\n").map((x) => x.trim()).filter(Boolean) : [reply];

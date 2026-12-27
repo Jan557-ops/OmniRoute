@@ -64,7 +64,7 @@ export function momentCard(ctx: Ctx, r: Row): Row | null {
   if (r.key === "trikot") {
     const m = ctx.one("SELECT * FROM match WHERE career_id=? AND id=?", r.vars.match); if (!m) return null;
     const price = jerseyPrice(ctx, m, "swap");
-    return { id: r.id, date: r.date, status: r.status, choice: r.choice, title: SWAP.title, text: fill(SWAP.text[r.vars.v ?? 0]!, { opp: m.opponent, price: money(price) }), match: m.id, picks: [{ label: "Ja, tauschen", cost: price }, { label: "Nein, behalten", cost: 0 }] };
+    return { id: r.id, date: r.date, status: r.status, choice: r.choice, title: SWAP.title, text: fill(SWAP.text[r.vars.v ?? 0]!, { opp: m.opponent, price: money(price) }), match: m.id, picks: [{ label: "Heimtrikot tauschen", cost: price }, { label: "Auswärtstrikot tauschen", cost: price }, { label: "Nein, behalten", cost: 0 }] };
   }
   const m = byId.get(r.key); if (!m) return null;
   const say = (t: string) => fill(t, { ...r.vars, p: p?.name });
@@ -74,7 +74,7 @@ export function answerMoment(ctx: Ctx, id: string, i: number): { text: string; e
   const r = ctx.get("moment", id, "Situation"); if (!["open", "later"].includes(r.status)) throw new UserError("Das ist schon vorbei.");
   const src = { type: "moment", id };
   if (r.key === "trikot") {
-    const yes = i === 0, rng = ctx.rng("swap", id), text = rng.pick(yes ? SWAP.yes : SWAP.no), j = yes ? takeJersey(ctx, { match_id: r.vars.match, kind: "swap" }) : undefined;
+    const yes = i < 2, rng = ctx.rng("swap", id), text = rng.pick(yes ? SWAP.yes : SWAP.no), j = yes ? takeJersey(ctx, { match_id: r.vars.match, kind: "swap", kit: i ? "away" : "home" }) : undefined;
     ctx.save("moment", id, { status: "done", choice: yes ? "Getauscht" : "Behalten" });
     return { text, effects: j ? [`Konto −${money(j.price)}`] : [], jersey: j?.id };
   }

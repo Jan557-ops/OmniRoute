@@ -74,7 +74,7 @@ export async function chatReply(store: Store, careerId: string, personId: string
 export async function readPhotos(store: Store, careerId: string, i: { images: Blob[]; kind: "auto" | ImportKind }) {
   const a = adapter(store), c = new Ctx(store, careerId);
   if (!a?.look) throw new UserError("Fotos auslesen geht nur mit Claude. Trage die Werte von Hand ein oder schalte Claude unter „KI & Berater“ ein.");
-  const kinds = (i.kind === "auto" ? IMPORT_KINDS : [i.kind]).filter((k) => k !== (c.isPlayer ? "squad" : "profile")), def = kinds.map((k) => `- "${k}" (${IMPORT_LABEL[k]}): ${FIELDS[k].map(([key, label, type, req]) => `${key}=${label}${type === "date" ? " JJJJ-MM-TT" : ""}${req ? " (Pflicht)" : ""}`).join(", ")}`).join("\n");
+  const kinds = (i.kind === "auto" ? IMPORT_KINDS : [i.kind]).filter((k) => c.isPlayer || k !== "profile"), def = kinds.map((k) => `- "${k}" (${IMPORT_LABEL[k]}): ${FIELDS[k].map(([key, label, type, req]) => `${key}=${label}${type === "date" ? " JJJJ-MM-TT" : ""}${req ? " (Pflicht)" : ""}`).join(", ")}`).join("\n");
   const raw = await a.look(i.images, `Die Bilder sind Fotos oder Screenshots aus dem Karrieremodus von EA SPORTS FC, oft vom Fernseher abfotografiert. Lies die Werte ab.
 Der eigene Verein ist „${c.club()?.name ?? "unbekannt"}“, die eigene Person heißt „${c.self().name}“ (${c.isPlayer ? "Spieler" : "Trainer"}). Heute ist im Spielstand der ${c.date}, die Saison heißt ${c.season.label}, die Liga ${c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name ?? "unbekannt"}.
 Ordne die Bilder genau einer Datenart zu und nutze nur deren Feldnamen:
