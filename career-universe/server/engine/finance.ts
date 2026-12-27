@@ -1,0 +1,209 @@
+import type { Row } from "../db/store.ts";
+import { addDays, daysInMonth, diffDays, maxDate, minDate, monthOf, monthStart } from "../../shared/dates.ts";
+import { TXN_CATEGORY } from "../../shared/constants.ts";
+import { BUSINESSES } from "../data/names.ts";
+import { clamp, Ctx, nice, round, UserError, type Source } from "./context.ts";
+import { money } from "./fmt.ts";
+
+interface Booking { amount: number; category: string; text: string; key?: string; account?: string; ref?: Source; src?: Source; info?: string }
+
+/** Einzige Stelle, die Geld bewegt. Der period_key ist eindeutig – dieselbe Abrechnung kann nie doppelt gebucht werden. */
+export function book(ctx: Ctx, b: Booking): Row | null {
+  const amount = Math.round(b.amount);
+  if (!amount) return null;
+  if (!(b.category in TXN_CATEGORY)) throw new Error(`Unbekannte Kategorie ${b.category}`);
+  const account = b.account ?? "personal";
+  if (b.key && ctx.one("SELECT id FROM txn WHERE career_id=? AND account=? AND period_key=?", account, b.key)) return null;
+  return ctx.add("txn", { account, date: ctx.date, amount, category: b.category, description: b.text, period_key: b.key, ref_type: b.ref?.type, ref_id: b.ref?.id, source_type: b.src?.type, source_id: b.src?.id, info_class: b.info ?? "simulated" });
+}
+export const activeAgent = (ctx: Ctx) => ctx.one("SELECT p.*, a.id AS profile_id, a.status, a.experience, a.negotiation, a.loyalty, a.network, a.reputation AS agent_rep, a.commission, a.style, a.since FROM agent_profile a JOIN person p ON p.id=a.person_id WHERE a.career_id=? AND a.status='active'");
+
+/** Bruttoeinnahme inkl. Steuer und Beraterprovision als getrennte, nachvollziehbare Buchungen. Gibt den Nettobetrag zurück. */
+export function income(ctx: Ctx, b: Booking & { agentCut?: boolean }): number {
+  const row = book(ctx, b);
+  if (!row) return 0;
+  const tax = -Math.round((row.amount * ctx.cfg.taxRatePct) / 100);
+  book(ctx, { ...b, amount: tax, category: "tax", text: `Steuer (${ctx.cfg.taxRatePct} %) auf ${b.text}`, key: b.key && `tax:${b.key}` });
+  let fee = 0;
+  const agent = b.agentCut ? activeAgent(ctx) : undefined;
+  if (agent) {
+    fee = -Math.round((row.amount * agent.commission) / 100);
+    book(ctx, { ...b, amount: fee, category: "agent_fee", text: `Provision ${agent.name} (${agent.commission} %) auf ${b.text}`, key: b.key && `agent:${b.key}` });
+  }
+  return row.amount + tax + fee;
+}
+/** Bucht das Gehalt vom letzten bezahlten Tag bis `until` (taggenau, Wochengehalt / 7). */
+export function settleSalary(ctx: Ctx, c: Row, until: string): number {
+  const to = minDate(until, c.ended_date ?? c.end_date);
+  const from = maxDate(addDays(c.paid_until, 1), c.start_date);
+  const days = diffDays(from, to) + 1;
+  if (days <= 0) return 0;
+  ctx.save("contract", c.id, { paid_until: to });
+  c.paid_until = to;
+  const club = ctx.one("SELECT name FROM club WHERE career_id=? AND id=?", c.club_id);
+  return income(ctx, { amount: (c.wage / 7) * days, category: "salary", text: `Gehalt ${club?.name ?? ""} (${days} Tage)`, key: `salary:${c.id}:${from}`, ref: { type: "contract", id: c.id }, agentCut: true });
+}
+
+const monthShare = (from: string | null, today: string) => {
+  const start = from && from > monthStart(today) ? from : monthStart(today);
+  return (diffDays(start, today) + 1) / daysInMonth(today);
+};
+export const activeDeals = (ctx: Ctx) => ctx.all("SELECT d.*, s.name, s.industry, s.tier FROM sponsor_deal d JOIN sponsor s ON s.id=d.sponsor_id WHERE d.career_id=? AND d.status='active'");
+
+export function assets(ctx: Ctx) {
+  const v = (t: string, col: string) => ctx.one(`SELECT COALESCE(SUM(${col}),0) s FROM ${t} WHERE career_id=? AND status='owned'`)!.s as number;
+  const cash = ctx.balance(), property = v("property", "price"), vehicles = v("vehicle", "value"), business = v("business", "value");
+  return { cash, property, vehicles, business, total: cash + property + vehicles + business };
+}
+
+/** Monatsabschluss am letzten Tag des Monats. */
+export function monthEndFinance(ctx: Ctx) {
+  const m = monthOf(ctx.date);
+  let net = 0;
+  for (const c of ctx.all("SELECT * FROM contract WHERE career_id=? AND status='active' AND kind IN ('player','coach','loan')")) net += settleSalary(ctx, c, ctx.date);
+  for (const d of activeDeals(ctx)) {
+    const factor = d.satisfaction < 35 ? 0.5 : 1;
+    income(ctx, { amount: d.monthly * monthShare(d.start_date, ctx.date) * factor, category: "sponsor", text: `${d.name}${factor < 1 ? " (gekürzt wegen offener Pflichten)" : ""}`, key: `sponsor:${d.id}:${m}`, ref: { type: "sponsor_deal", id: d.id }, agentCut: true });
+  }
+  for (const p of ctx.all("SELECT * FROM property WHERE career_id=? AND status IN ('owned','rented')")) {
+    const s = monthShare(p.acquired, ctx.date);
+    if (p.status === "rented") book(ctx, { amount: -p.rent * s, category: "rent", text: `Miete ${p.name}`, key: `rent:${p.id}:${m}`, ref: { type: "property", id: p.id } });
+    else {
+      book(ctx, { amount: -p.upkeep * s, category: "upkeep", text: `Unterhalt ${p.name}`, key: `upkeep:${p.id}:${m}`, ref: { type: "property", id: p.id } });
+      ctx.save("property", p.id, { price: Math.round(p.price * (1 + ctx.rng("prop", p.id, m).range(-0.003, 0.0065))) });
+    }
+  }
+  const home = ctx.one("SELECT distance_km FROM property WHERE career_id=? AND residence=1 AND status IN ('owned','rented')");
+  const cars = ctx.all("SELECT * FROM vehicle WHERE career_id=? AND status IN ('owned','rented')");
+  for (const v of cars) {
+    const s = monthShare(v.acquired, ctx.date);
+    book(ctx, { amount: -(v.status === "rented" ? v.rent : v.upkeep) * s, category: v.status === "rented" ? "rent" : "upkeep", text: `${v.status === "rented" ? "Leasing" : "Unterhalt"} ${v.name}`, key: `car:${v.id}:${m}`, ref: { type: "vehicle", id: v.id } });
+    const km = Math.round((((home?.distance_km ?? 12) * 2 * 24) / cars.length + 300) * s);
+    const condition = clamp(v.condition - 0.5 * s - km / 8000, 20, 100);
+    ctx.save("vehicle", v.id, { mileage: v.mileage + km, condition, value: vehicleValue(v.price, v.mileage + km, condition) });
+  }
+  for (const o of ctx.all("SELECT * FROM obligation WHERE career_id=? AND active=1")) book(ctx, { amount: -o.amount * monthShare(o.start_date, ctx.date), category: o.category, text: o.name, key: `obligation:${o.id}:${m}`, ref: { type: "obligation", id: o.id } });
+  for (const b of ctx.all("SELECT * FROM business WHERE career_id=? AND status='owned'")) {
+    const r = ctx.rng("business", b.id, m);
+    const profit = Math.round(b.monthly * (1 + b.risk * r.range(-1.25, 1.25)));
+    if (profit > 0) income(ctx, { amount: profit, category: "business", text: `Gewinn ${b.name}`, key: `business:${b.id}:${m}`, ref: { type: "business", id: b.id } });
+    else book(ctx, { amount: profit, category: "business", text: `Verlust ${b.name}`, key: `business:${b.id}:${m}`, ref: { type: "business", id: b.id } });
+    ctx.save("business", b.id, { value: Math.round(clamp(b.value * (1 + r.range(-0.02, 0.023) * b.risk), b.price * 0.3, b.price * 2)) });
+  }
+  const share = monthShare(maxDate(ctx.career.start_date, monthStart(ctx.date)), ctx.date);
+  book(ctx, { amount: -(ctx.cfg.livingBase * share + (net * ctx.cfg.livingPct) / 100), category: "living", text: "Lebenshaltungskosten", key: `living:${m}` });
+  const a = assets(ctx);
+  if (a.cash < 0) {
+    ctx.task("Konto ausgleichen", { detail: `Dein simuliertes Konto steht bei ${money(a.cash)}. Verkaufe Objekte oder senke laufende Kosten.`, link: "finanzen", dedupe: "overdraft" });
+    ctx.note("finance", `Konto im Minus: ${money(a.cash)}`, "finanzen");
+  } else ctx.closeTasks("overdraft");
+  recordMetrics(ctx);
+}
+
+export function recordMetrics(ctx: Ctx) {
+  const s = ctx.state(), p = ctx.profile(), a = assets(ctx), c = ctx.contract();
+  if (p?.market_value) ctx.metric("market_value", p.market_value);
+  if (p?.overall) ctx.metric("overall", p.overall);
+  ctx.metric("followers", s.followers);
+  ctx.metric("reputation", s.reputation);
+  ctx.metric("fans", s.fans);
+  ctx.metric("board", s.board);
+  ctx.metric("cash", a.cash);
+  ctx.metric("net_worth", a.total);
+  if (c) ctx.metric("wage", c.wage);
+}
+
+/* ───────── Marktplätze ───────── */
+const vehicleValue = (price: number, km: number, condition: number) => Math.round(price * clamp(0.86 - km / 260_000, 0.12, 0.86) * (0.55 + condition / 222));
+const DISTRICTS = ["Altstadt", "Seeviertel", "Hafenquartier", "Villenhügel", "Gartenstadt", "Nordpark", "Schlossallee", "Weinberg", "Uferpromenade", "Bahnhofsviertel"];
+const PROPERTY_KINDS: [string, number, number, number, number, string[]][] = [
+  ["Apartment", 45, 95, 5200, 0.0042, ["Balkon", "Einbauküche", "Tiefgarage", "Aufzug"]], ["Loft", 90, 180, 6400, 0.0043, ["Hohe Decken", "Dachterrasse", "Smart Home", "Kamin"]],
+  ["Stadthaus", 130, 220, 5600, 0.0038, ["Garten", "Garage", "Homeoffice", "Fußbodenheizung"]], ["Penthouse", 140, 320, 10500, 0.0044, ["Panoramablick", "Concierge", "Whirlpool", "Privataufzug"]],
+  ["Villa", 280, 620, 9000, 0.0036, ["Pool", "Fitnessraum", "Heimkino", "Gästehaus", "Alarmanlage"]], ["Landhaus", 220, 480, 4300, 0.0036, ["Obstwiese", "Kleinspielfeld", "Sauna", "Stallungen"]],
+];
+const CARS: [string, string, number, number][] = [
+  ["Stadtflitzer Pico", "Kleinwagen", 16_000, 130], ["Volta Hatch E", "Kompakt (elektrisch)", 38_000, 160], ["Rehberg Tourer", "Kombi", 47_000, 240], ["Meridian Executive", "Limousine", 82_000, 420],
+  ["Kestrel Ridge", "SUV", 96_000, 520], ["Falk Roadster", "Cabrio", 74_000, 430], ["Voltara GT", "Sportwagen (elektrisch)", 145_000, 780], ["Corsaro V8", "Sportwagen", 210_000, 1450],
+  ["Aurelio Superleggera", "Supersportwagen", 390_000, 2900], ["Oldtimer Falk 1967", "Klassiker", 120_000, 900],
+];
+const COLORS = ["#b23a48", "#2f6690", "#3a3f47", "#c9ccd1", "#2d6a4f", "#d08c27", "#6d597a", "#0f1115"];
+
+export function refreshMarkets(ctx: Ctx) {
+  const m = monthOf(ctx.date), rng = ctx.rng("markets", m), club = ctx.club();
+  const cityFactor = 0.8 + (club?.prestige ?? 50) / 140;
+  ctx.store.run("DELETE FROM property WHERE career_id=? AND status='market'", ctx.id);
+  ctx.store.run("DELETE FROM vehicle WHERE career_id=? AND status='market'", ctx.id);
+  for (let i = 0; i < 9; i++) {
+    const [kind, lo, hi, perM2, yieldPct, feats] = PROPERTY_KINDS[i < 6 ? i : rng.int(0, 5)]!;
+    const size = rng.int(lo, hi), district = rng.pick(DISTRICTS);
+    const price = nice(size * perM2 * cityFactor * rng.range(0.8, 1.25));
+    ctx.add("property", { name: `${kind} ${district}`, kind, location: `${district}${club ? ` · Raum ${club.short}` : ""}`, price, rent: round(price * yieldPct, 50), size, features: rng.sample(feats, rng.int(2, 3)), upkeep: round(price * 0.0009 + size * 2.5, 10), distance_km: Math.round(rng.range(1, 34) * 10) / 10, status: "market", listed: ctx.date, look: rng.int(0, 5) });
+  }
+  for (const [name, cls, base, upkeep] of rng.sample(CARS, 7)) {
+    const km = rng.chance(0.4) ? rng.int(5, 60) : rng.int(8_000, 95_000), condition = km < 100 ? 100 : rng.int(68, 96);
+    const price = km < 100 ? base : nice(base * clamp(0.9 - km / 230_000, 0.3, 0.9));
+    ctx.add("vehicle", { name, class: cls, price, rent: round(base * 0.0165, 10), upkeep: round(upkeep * rng.range(0.9, 1.2), 5), condition, mileage: km, value: vehicleValue(price, km, condition), status: "market", listed: ctx.date, color: rng.pick(COLORS) });
+  }
+}
+export function seedBusinesses(ctx: Ctx) {
+  for (const [name, sector, price, monthly, risk] of BUSINESSES) ctx.add("business", { name, sector, price, monthly, risk, status: "market", value: price });
+}
+const needCash = (ctx: Ctx, amount: number) => {
+  if (ctx.balance() < amount) throw new UserError(`Dafür reicht dein simuliertes Guthaben nicht (${money(ctx.balance())} verfügbar, ${money(amount)} nötig).`);
+};
+export function buyAsset(ctx: Ctx, table: "property" | "vehicle" | "business", id: string, mode: "buy" | "rent") {
+  const a = ctx.get(table, id, "Objekt");
+  if (a.status !== "market") throw new UserError("Dieses Objekt ist nicht mehr verfügbar.");
+  const ref = { type: table, id };
+  if (mode === "rent") {
+    if (table === "business") throw new UserError("Beteiligungen können nur gekauft werden.");
+    if (table === "property") for (const r of ctx.all("SELECT id FROM property WHERE career_id=? AND residence=1")) ctx.save("property", r.id, { residence: 0 });
+    needCash(ctx, a.rent);
+    ctx.save(table, id, { status: "rented", acquired: ctx.date, ...(table === "property" ? { residence: 1 } : {}) });
+    ctx.decide("Lifestyle", a.name, table === "property" ? "Gemietet" : "Geleast", `${money(a.rent)} pro Monat`, ref);
+  } else {
+    const extra = table === "property" ? Math.round((a.price * ctx.cfg.purchaseCostPct) / 100) : 0;
+    needCash(ctx, a.price + extra);
+    const category = table === "business" ? "business_buy" : table;
+    book(ctx, { amount: -a.price, category, text: `Kauf ${a.name}`, key: `buy:${id}`, ref });
+    if (extra) book(ctx, { amount: -extra, category, text: `Kaufnebenkosten ${a.name}`, key: `buycost:${id}`, ref });
+    ctx.save(table, id, { status: "owned", acquired: ctx.date, ...(table === "business" ? {} : { paid: a.price }) });
+    if (table === "property" && !ctx.one("SELECT id FROM property WHERE career_id=? AND residence=1 AND status IN ('owned','rented')")) ctx.save("property", id, { residence: 1 });
+    ctx.decide("Lifestyle", a.name, "Gekauft", money(-a.price - extra), ref);
+    if (a.price >= 1_000_000) ctx.chronicle("life", `${a.name} gekauft`, `Kaufpreis ${money(a.price)}.`, { info: "simulated" });
+  }
+}
+export function sellAsset(ctx: Ctx, table: "property" | "vehicle" | "business", id: string) {
+  const a = ctx.get(table, id, "Objekt");
+  const ref = { type: table, id };
+  const label = a.name;
+  if (a.status === "rented") {
+    const m = monthOf(ctx.date);
+    book(ctx, { amount: -a.rent * monthShare(a.acquired, ctx.date), category: "rent", text: `Schlussrechnung ${label}`, key: table === "property" ? `rent:${id}:${m}` : `car:${id}:${m}`, ref });
+    ctx.save(table, id, { status: "ended", ...(table === "property" ? { residence: 0 } : {}) });
+    ctx.decide("Lifestyle", label, "Vertrag beendet", undefined, ref);
+    return;
+  }
+  if (a.status !== "owned") throw new UserError("Dieses Objekt gehört dir nicht.");
+  const price = table === "property" ? Math.round(a.price * 0.97) : a.value;
+  book(ctx, { amount: price, category: table === "business" ? "business_buy" : table, text: `Verkauf ${label}`, key: `sell:${id}`, ref });
+  ctx.save(table, id, { status: "sold", ...(table === "property" ? { residence: 0 } : {}) });
+  ctx.decide("Lifestyle", label, "Verkauft", money(price), ref);
+}
+export const INSURANCES: Record<string, { name: string; amount: (wageWeek: number) => number; text: string }> = {
+  disability: { name: "Sportinvaliditätsversicherung", amount: (w) => round(Math.max(120, w * 0.012), 10), text: "Zahlt bei Verletzungen ab 28 Tagen einmalig 10 % eines Monatsgehalts je ausgefallener Woche." },
+  liability: { name: "Privathaftpflicht", amount: () => 25, text: "Deckt private Schäden ab. Verhindert Kosten aus passenden Story-Ereignissen." },
+  health: { name: "Private Krankenversicherung", amount: () => 890, text: "Schnellere Facharzttermine: Nach Verletzungen startest du mit besserer Fitness." },
+};
+export function toggleInsurance(ctx: Ctx, kind: string) {
+  const def = INSURANCES[kind];
+  if (!def) throw new UserError("Unbekannte Versicherung");
+  const cur = ctx.one("SELECT * FROM obligation WHERE career_id=? AND ref_type='insurance' AND ref_id=? AND active=1", kind);
+  if (cur) {
+    book(ctx, { amount: -cur.amount * monthShare(cur.start_date, ctx.date), category: "insurance", text: `${cur.name} (Schlussbeitrag)`, key: `obligation:${cur.id}:${monthOf(ctx.date)}` });
+    ctx.save("obligation", cur.id, { active: 0, end_date: ctx.date });
+  } else ctx.add("obligation", { name: def.name, category: "insurance", amount: def.amount(ctx.contract()?.wage ?? 0), start_date: ctx.date, ref_type: "insurance", ref_id: kind });
+}
+export const hasInsurance = (ctx: Ctx, kind: string) => !!ctx.one("SELECT id FROM obligation WHERE career_id=? AND ref_type='insurance' AND ref_id=? AND active=1", kind);
+
+export function closeAccountCheck(ctx: Ctx) { if (ctx.balance() >= 0) ctx.closeTasks("overdraft"); }
