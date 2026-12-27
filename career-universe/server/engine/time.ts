@@ -3,7 +3,7 @@ import { clamp, Ctx, UserError } from "./context.ts";
 import { dailyCoach } from "./coach.ts";
 import { deliver } from "./chat.ts";
 import { hasInsurance, monthEndFinance, refreshMarkets } from "./finance.ts";
-import { createInterview } from "./interviews.ts";
+import { createInterview, dailyInterviews, previewInterview } from "./interviews.ts";
 import { monthlyMarketDrift } from "./market.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
@@ -34,6 +34,7 @@ export function processDay(ctx: Ctx) {
   if (d.endsWith("-01")) refreshMarkets(ctx);
   if (!ctx.isPlayer) dailyCoach(ctx);
   dailyMatches(ctx);
+  dailyInterviews(ctx);
   dailyStory(ctx);
 }
 function weekly(ctx: Ctx) {
@@ -94,8 +95,9 @@ function dailyMatches(ctx: Ctx) {
   const next = ctx.one("SELECT * FROM match WHERE career_id=? AND status='planned' AND team='club' AND date>? ORDER BY date LIMIT 1", ctx.date);
   if (next && diffDays(ctx.date, next.date) === 2) {
     const first = ctx.flag("first_match_pending");
-    if (first && first === ctx.career.club_id) { createInterview(ctx, "first_match", { facts: { opp: next.opponent } }); ctx.setFlag("first_match_pending", null); }
-    else if (next.derby) createInterview(ctx, "derby", { facts: { opp: next.opponent } });
+    if (first && first === ctx.career.club_id) { createInterview(ctx, "first_match", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A" } }); ctx.setFlag("first_match_pending", null); }
+    else if (next.derby) createInterview(ctx, "derby", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A", derby: true } });
+    else previewInterview(ctx, next);
     if (next.derby) publish(ctx, { category: "Spieltag", info: "planned", importance: 2, headline: `Derbyfieber: ${ctx.club()?.name} trifft auf ${next.opponent}`, body: `In zwei Tagen steht das Derby gegen ${next.opponent} an. In der Stadt gibt es kaum noch ein anderes Thema.` });
   }
   for (const m of ctx.all("SELECT m.id, m.opponent, m.date FROM match m WHERE m.career_id=? AND m.status='planned' AND m.date=?", ctx.date)) ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });

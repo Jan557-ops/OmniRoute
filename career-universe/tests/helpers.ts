@@ -50,9 +50,13 @@ function playMatch(w: World, rng: Rng, date: string, league: string | null, oppo
   }
   w.run("match.save", { date, competition: comp, opponent: opponent === own ? "Holstein Kiel" : opponent, venue, ...r, ...(league ? { table_rank: rng.int(5, 13) } : {}), lineup, round: `${i + 1}. Spieltag` });
 }
+/** Beantwortet ein Interview vollständig, auch wenn unterwegs nachgehakt wird. */
+export function answerAll(w: World, id: string, pick: (q: Row) => number = () => 0) {
+  for (let q; (q = w.one("SELECT * FROM interview_question WHERE career_id=? AND interview_id=? AND answer IS NULL ORDER BY ord LIMIT 1", id)); ) w.run("interview.answer", { question_id: q.id, option: pick(q) });
+}
 export function react(w: World, rng: Rng) {
   for (const e of w.all("SELECT id, choices_json FROM event_instance WHERE career_id=? AND status='open'")) w.run("event.decide", { id: e.id, choice: rng.int(0, e.choices.length - 1) });
-  for (const i of w.all("SELECT id FROM interview WHERE career_id=? AND status='open' AND kind<>'job'")) for (const q of w.all("SELECT id, options_json FROM interview_question WHERE career_id=? AND interview_id=? ORDER BY ord", i.id)) w.run("interview.answer", { question_id: q.id, option: rng.int(0, q.options.length - 1) });
+  for (const i of w.all("SELECT id FROM interview WHERE career_id=? AND status='open' AND kind<>'job'")) answerAll(w, i.id, (q) => rng.int(0, q.options.length - 1));
   for (const d of w.all("SELECT id FROM sponsor_deal WHERE career_id=? AND status='offered'")) { try { w.run(rng.chance(0.6) ? "sponsor.accept" : "sponsor.reject", { id: d.id }); } catch { w.run("sponsor.reject", { id: d.id }); } }
   const k = w.one("SELECT end_date FROM contract WHERE career_id=? AND status='active' AND kind<>'loan'"), date = w.store.one("SELECT game_date d FROM career WHERE id=?", w.id)!.d as string;
   if (k && k.end_date < addDays(date, 400) && !w.one("SELECT id FROM decision WHERE career_id=? AND area='Vertrag' AND date>?", addDays(date, -61))) w.run("contract.renew");
