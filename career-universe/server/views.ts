@@ -27,7 +27,7 @@ const withClub = (map: Row, l: Row[]): Row[] => l.map((m) => ({ ...m, opp: map[m
 
 export function listCareers(store: Store): Row[] {
   return store.all("SELECT c.id, c.name, c.mode, c.game_date, c.status, c.updated_at, p.name person, cl.name club, cl.color1, cl.color2, s.label season FROM career c LEFT JOIN person p ON p.id=c.person_id LEFT JOIN club cl ON cl.id=c.club_id LEFT JOIN season s ON s.id=c.season_id ORDER BY c.updated_at DESC")
-    .map((c) => ({ ...c, matches: store.one("SELECT COUNT(*) n FROM match WHERE career_id=? AND status='played'", c.id)!.n, seasons: store.one("SELECT COUNT(*) n FROM season WHERE career_id=?", c.id)!.n }));
+    .map((c) => ({ ...c, matches: store.one("SELECT (SELECT COALESCE(SUM(apps),0) FROM baseline_stat WHERE career_id=?1) + (SELECT COUNT(*) FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=?1 AND m.status='played' AND k.type<>'friendly' AND NOT (m.team='club' AND m.date<=COALESCE((SELECT MAX(until) FROM baseline_stat WHERE career_id=?1),''))) n", c.id)!.n, seasons: store.one("SELECT COUNT(*) n FROM season WHERE career_id=?", c.id)!.n }));
 }
 /** Kopfzeile, Navigation und Zähler – wird nach jeder Aktion neu geladen. */
 function shell(c: Ctx) {

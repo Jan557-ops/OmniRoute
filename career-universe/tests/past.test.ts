@@ -3,6 +3,7 @@ import { Ctx } from "../server/engine/context.ts";
 import { careerContext, contextMarkdown } from "../server/context-export.ts";
 import { bookMarkdown } from "../server/book.ts";
 import { handle } from "../server/routes.ts";
+import { listCareers } from "../server/views.ts";
 import { aggregate, outcome } from "../shared/stats.ts";
 import type { CreateInput } from "../server/engine/create.ts";
 import { player, setup } from "./helpers.ts";
@@ -42,7 +43,7 @@ describe("Vorgeschichte übernehmen", () => {
   it("zählt Vorab-Werte und einzelne Ergebnisse nicht doppelt", () => {
     const w = setup(veteran), x = careerContext(new Ctx(w.store, w.id));
     expect(x.karrierebilanz).toMatchObject({ apps: 63, goals: 31, assists: 10, wins: 33, draws: 13, losses: 17, motm: 9, minutesKnown: false, goalsPer90: 0, minutesPerGoal: null });
-    expect(x.saisonbilanz).toMatchObject({ apps: 3, wins: 2, draws: 0, losses: 1, gf: 3, ga: 3 }); // Testspiel zählt nicht mit
+    expect(x.saisonbilanz).toMatchObject({ apps: 3, wins: 2, draws: 0, losses: 1, gf: 3, ga: 3 }); expect(listCareers(w.store)[0]!.matches).toBe(63); // Testspiel zählt nicht mit
   });
   it("löst durch Vergangenes weder Meldungen noch Geldflüsse aus", () => {
     const w = setup(veteran), plain = setup({ ...veteran, past: undefined, baseline: [] });
