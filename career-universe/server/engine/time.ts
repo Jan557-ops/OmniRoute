@@ -112,7 +112,7 @@ function dailyMatches(ctx: Ctx) {
   for (const m of ctx.all("SELECT m.* FROM match m WHERE m.career_id=? AND m.status='planned' AND m.date=?", ctx.date)) { resultTask(ctx, m); matchdayNote(ctx, m); }
 }
 export function advanceTo(ctx: Ctx, target: string): number {
-  if (target <= ctx.date) throw new UserError("Das Zieldatum muss in der Zukunft liegen. Für frühere Stände nutze „Spielstände → Zeitmaschine“.");
+  if (target <= ctx.date) throw new UserError("Das Zieldatum muss in der Zukunft liegen. Zurück geht es über das Kalendersymbol neben dem Datum.");
   if (ctx.date >= ctx.season.end_date) throw new UserError("Die Saison ist zu Ende. Führe zuerst den Saisonwechsel durch.");
   if (target > addMonths(ctx.date, 13)) throw new UserError("Es können höchstens 13 Monate auf einmal übersprungen werden.");
   const end = target > ctx.season.end_date ? ctx.season.end_date : target, start = ctx.date;

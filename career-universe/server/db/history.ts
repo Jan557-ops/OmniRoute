@@ -95,11 +95,11 @@ export function restoreCheckpoint(s: Store, careerId: string, checkpointId: stri
 }
 
 /** Spult die Karriere auf den Zustand unmittelbar VOR der angegebenen Aktion zurück. */
-export function rewindTo(s: Store, careerId: string, actionId: number): number {
+export function rewindTo(s: Store, careerId: string, actionId: number, name?: string): number {
   const action = s.one("SELECT * FROM action WHERE id=? AND career_id=?", actionId, careerId);
   if (!action) throw new UserError("Aktion nicht gefunden");
   return s.tx(() => {
-    createCheckpoint(s, careerId, `Vor Zurückspulen: ${action.label}`, "safety");
+    createCheckpoint(s, careerId, name ?? `Vor Zurückspulen: ${action.label}`, "safety");
     s.db.exec("PRAGMA defer_foreign_keys=ON; UPDATE log_ctx SET action_id=NULL");
     const changes = raw(s, "SELECT * FROM change_log WHERE career_id=? AND action_id>=? ORDER BY id DESC", careerId, actionId);
     for (const c of changes) {

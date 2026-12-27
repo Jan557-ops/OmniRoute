@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Award, Bell, Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn, ChevronsRight, ClipboardList, Flag, Globe, Handshake, Landmark, LayoutDashboard, Menu, Mic, Newspaper, RefreshCw, Save, Settings, Smartphone, Sparkles, Swords, Trophy, Users, UsersRound, Wallet, X, ArrowLeftRight } from "lucide-react";
 import { addDays, fmtDate, fmtLong } from "../shared/dates.ts";
-import { GameProvider, nav, ToastHost, useGame, useRoute, type Any } from "./api.tsx";
+import { GameProvider, nav, ToastHost, useGame, useRoute, useView, type Any } from "./api.tsx";
 import { accentOf, Btn, Crest, cx, Loading, Modal } from "./ui.tsx";
 import { KIND, MatchStrip, Popups } from "./alerts.tsx";
 import { status, saveNow } from "../web/backend.ts";
@@ -43,21 +43,37 @@ function SaveMark() {
   if (s === "error") return <button className="rounded border border-bad/60 px-2 py-1 text-[13px] font-semibold text-bad" title={err} onClick={() => void saveNow()}>Nicht gespeichert – erneut</button>;
   return <span className="ml-auto text-[12.5px] text-mute sm:ml-0" role="status" title={where === "account" ? "Privat in deinem Claude-Konto, auf jedem Gerät verfügbar" : "Nur in diesem Browser"}>{s === "saving" ? "Speichert …" : where === "account" ? "Gespeichert" : <>Lokal<span className="hidden sm:inline"> gespeichert</span></>}</span>;
 }
-/** Anzeigetafel: Datum, nächste Begegnung und alle Zeitschritte an einem Ort. */
-function Clock() {
-  const g = useGame(), [pick, setPick] = useState(false), [d, setD] = useState(""), s = g.shell;
-  if (s.season.over) return <div className="flex items-center gap-3"><span className="hidden text-soft sm:inline">Saison {s.season.label} ist beendet</span><Btn tone="main" small onClick={() => g.go("saison")}>Saisonwechsel</Btn></div>;
+/** Datum wählen, vor oder zurück. Beim Zurückgehen steht vorher da, welche Ergebnisse wieder offen wären. */
+function DateDialog({ onClose }: { onClose: () => void }) {
+  const g = useGame(), b = useView("back"), s = g.shell, [d, setD] = useState(s.date), back = !!d && d < s.date, end = s.season.over ? s.date : s.season.end, min = b?.min ?? s.date;
+  const lost: Any[] = back && b ? b.games.filter((x: Any) => x.date > d) : [], early = back && !!b && d < min, ok = !!d && d !== s.date && d <= end && (!back || (!!b && !early)), far = min < s.date;
+  const go = async (to: string) => { onClose(); if (to < s.date) await g.run("", { date: to }, { path: `/careers/${g.id}/back`, ok: `Du bist wieder am ${fmtDate(to)}.` }); else await g.run("time.to", { date: to }); };
+  const less = (n: number) => { const x = addDays(d || s.date, -n); setD(x < min ? min : x); };
+  return <Modal title="Datum ändern" onClose={onClose}>
+    <p className="text-soft">Heute ist der <b className="num text-ink">{fmtDate(s.date)}</b>. Wähl einen Tag davor oder danach.</p>
+    <div className="mt-4 flex flex-wrap items-center gap-2"><input aria-label="Zieldatum" type="date" className="field !w-auto" min={min} max={end} value={d} onChange={(e) => setD(e.target.value)} /><Btn small disabled={!far || d <= min} onClick={() => less(1)}>1 Tag zurück</Btn><Btn small disabled={!far || d <= min} onClick={() => less(7)}>1 Woche zurück</Btn>{!s.season.over && <Btn small onClick={() => setD(end)}>Saisonende</Btn>}</div>
+    {early || (b && !far) ? <p className="mt-4 text-warn">{far ? `Zurück geht es höchstens bis zum ${fmtDate(min)}.` : "Weiter zurück geht es hier nicht."} Ältere Stände findest du unter „Spielstände“.</p>
+      : back ? <div className="mt-4 space-y-3"><p>Nachrichten, Zahlungen, Verträge und Ereignisse nach dem {fmtDate(d)} verschwinden. Deine Mannschaft, Einstellungen und alle eingetragenen Spiele bleiben.</p>
+        {lost.length > 0 && <div className="rounded-lg border border-warn/40 bg-warn/8 px-3 py-2.5"><b>{lost.length === 1 ? "Ein Ergebnis wird" : `${lost.length} Ergebnisse werden`} wieder offen</b><ul className="num mt-1 max-h-40 overflow-y-auto text-soft">{lost.map((x) => <li key={x.id}>{fmtDate(x.date)} {x.venue === "A" ? "bei " : ""}{x.opponent} {x.gf}:{x.ga}</li>)}</ul>{g.player && <p className="mt-1 text-[13px] text-mute">Trikots aus diesen Spielen gehen mit weg.</p>}</div>}
+        <p className="text-[13px] text-mute">Der jetzige Stand wird vorher gesichert. Du findest ihn unter „Spielstände“.</p></div>
+      : d > s.date ? <p className="mt-4 text-soft">Zahlungen, Termine und Ereignisse bis dahin laufen ganz normal durch.</p> : null}
+    <div className="mt-5 flex flex-wrap gap-2"><Btn tone="main" disabled={!ok || g.busy} onClick={() => go(d)}>{!d || d === s.date ? "Anderen Tag wählen" : back ? `Zurück zum ${fmtDate(d)}` : `Weiter zum ${fmtDate(d)}`}</Btn><Btn onClick={onClose}>Abbrechen</Btn></div>
+  </Modal>;
+}
+/** Anzeigetafel: alle Zeitschritte an einem Ort. */
+function Clock({ onPick }: { onPick: () => void }) {
+  const g = useGame(), s = g.shell, cal = <Btn small tone="ghost" aria-label="Datum ändern" title="Datum ändern, vor oder zurück" onClick={onPick}><CalendarDays size={16} /></Btn>;
+  if (s.season.over) return <div className="flex items-center gap-1.5"><span className="mr-1.5 hidden text-soft sm:inline">Saison {s.season.label} ist beendet</span><Btn tone="main" small onClick={() => g.go("saison")}>Saisonwechsel</Btn>{cal}</div>;
   return (
     <div className="flex items-center gap-1.5">
       <Btn small disabled={g.busy} onClick={() => g.run("time.day")} title="Einen Tag weiter">Tag</Btn><Btn small disabled={g.busy} onClick={() => g.run("time.week")} title="Sieben Tage weiter">Woche</Btn>
       <Btn small tone="main" disabled={g.busy || !s.next || s.next.date <= s.date} onClick={() => g.run("time.matchday")} title={s.next ? `Weiter bis ${fmtDate(s.next.date)}` : "Kein Spiel geplant"}><ChevronsRight size={15} />Spieltag</Btn>
-      <Btn small tone="ghost" aria-label="Datum wählen" title="Datum wählen" onClick={() => { setD(addDays(s.date, 1)); setPick(true); }}><CalendarDays size={16} /></Btn>
-      {pick && <Modal title="Zu einem Datum springen" onClose={() => setPick(false)}><p className="text-soft">Alle Zahlungen, Verträge, Termine und Ereignisse bis dahin werden verarbeitet. Zurück geht es unter „Spielstände“ über die Zeitmaschine.</p><div className="mt-4 flex flex-wrap items-end gap-2"><input aria-label="Zieldatum" type="date" className="field w-auto" min={addDays(s.date, 1)} max={s.season.end} value={d} onChange={(e) => setD(e.target.value)} /><Btn tone="main" disabled={!d || g.busy} onClick={() => { setPick(false); g.run("time.to", { date: d }); }}>Dorthin springen</Btn><Btn onClick={() => { setPick(false); g.run("time.to", { date: s.season.end }); }}>Bis Saisonende ({fmtDate(s.season.end)})</Btn></div></Modal>}
+      {cal}
     </div>
   );
 }
 function Frame() {
-  const g = useGame(), r = useRoute(), [open, setOpen] = useState(false), P = PAGES[r.page] ?? PAGES.dashboard!, s = g.shell;
+  const g = useGame(), r = useRoute(), [open, setOpen] = useState(false), [pick, setPick] = useState(false), P = PAGES[r.page] ?? PAGES.dashboard!, s = g.shell;
   useEffect(() => { document.title = `${s.person.name} · Career Universe`; }, [s.person.name]);
   useEffect(() => { document.getElementById("inhalt")?.scrollTo(0, 0); window.scrollTo(0, 0); }, [r.page]);
   return (
@@ -69,9 +85,10 @@ function Frame() {
           <button className="rounded p-1.5 lg:hidden" aria-label="Menü öffnen" onClick={() => setOpen(true)}><Menu size={20} /></button>
           <a href="#start" onClick={(e) => { e.preventDefault(); nav("/"); }} title="Karriere wechseln" className="flex min-w-0 flex-1 basis-36 items-center gap-2.5 rounded-md hover:bg-panel md:flex-none md:basis-auto md:pr-2"><Crest c={s.club} size={28} /><span className="min-w-0"><span className="block truncate leading-tight font-semibold">{s.person.name}</span><span className="block truncate text-[12.5px] leading-tight text-mute">{s.club?.name ?? "Vereinslos"} · {s.mode === "player" ? "Spieler" : "Trainer"}</span></span></a>
           <div className="num ml-auto hidden text-right leading-tight md:block"><div className="font-semibold">{fmtLong(s.date)}</div><div className="text-[12.5px] text-mute">{s.next ? `${fmtDate(s.next.date)}: ${s.next.venue === "A" ? "bei" : "gegen"} ${s.next.opponent}` : `Saison ${s.season.label}`}</div></div>
-          <div className="num font-semibold md:hidden">{fmtDate(s.date)}</div>
+          <button className="num rounded px-1 font-semibold underline decoration-mute decoration-dotted underline-offset-4 md:hidden" onClick={() => setPick(true)} aria-label={`${fmtDate(s.date)}, Datum wechseln`}>{fmtDate(s.date)}</button>
           <button className="relative rounded p-1.5 text-soft hover:bg-panel hover:text-ink" aria-label={s.counts.alerts ? `Meldungen, ${s.counts.alerts} neu` : "Meldungen"} title="Meldungen" onClick={() => g.go("meldungen")}><Bell size={19} />{s.counts.alerts > 0 && <span aria-hidden className="num absolute -top-0.5 -right-1 min-w-[17px] rounded-full bg-lamp px-1 text-center text-[11px] leading-[17px] font-bold text-[#17140a]">{s.counts.alerts > 99 ? "99+" : s.counts.alerts}</span>}</button>
-          <Clock /><SaveMark />
+          <Clock onPick={() => setPick(true)} /><SaveMark />
+          {pick && <DateDialog onClose={() => setPick(false)} />}
         </header>
         <MatchStrip page={r.page} />
         <main id="inhalt" className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-3 py-5 sm:px-6"><Suspense fallback={<Loading />}><P key={r.page} /></Suspense></main>

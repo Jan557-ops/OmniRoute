@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { Row, Store } from "./db/store.ts";
+import { isIsoDate } from "../shared/dates.ts";
+import { goBack } from "./engine/goback.ts";
 import { createCheckpoint, dumpCareer, importDump, restoreCheckpoint, rewindTo, type Dump } from "./db/history.ts";
 import { farFrom } from "./engine/homes.ts";
 import { checkOuting, outingSchema, remote, whenText } from "./engine/outings.ts";
@@ -45,6 +47,7 @@ export const routes: [string, RegExp, (r: Request) => unknown][] = [
   ["DELETE", /^\/careers\/([\w-]+)\/checkpoints\/([\w-]+)$/, ({ store, m }) => { store.run("DELETE FROM checkpoint WHERE career_id=? AND id=?", m[1], m[2]); return { ok: true }; }],
   ["POST", /^\/careers\/([\w-]+)\/restore$/, async ({ store, body, m }) => { restoreCheckpoint(store, m[1]!, z.object({ id: z.string() }).parse(body).id); return { ok: true }; }],
   ["POST", /^\/careers\/([\w-]+)\/rewind$/, async ({ store, body, m }) => ({ changes: rewindTo(store, m[1]!, z.object({ action: z.number().int() }).parse(body).action) })],
+  ["POST", /^\/careers\/([\w-]+)\/back$/, async ({ store, body, m }) => goBack(store, m[1]!, z.object({ date: z.string().refine(isIsoDate, "Ungültiges Datum") }).parse(body).date)],
   ["GET", /^\/careers\/([\w-]+)\/export\.json$/, ({ store, m }) => { const d = dumpCareer(store, m[1]!); return file(JSON.stringify(d), `${d.career.name}-${d.career.game_date}.cusave.json`); }],
   ["GET", /^\/careers\/([\w-]+)\/context\.md$/, ({ store, m, query }) => { const c = new Ctx(store, m[1]!), t = contextMarkdown(c); if (query.has("inline")) return { text: t }; return file(t, `kontext-${c.self().name}-${c.date}.md`); }],
   ["GET", /^\/careers\/([\w-]+)\/context\.json$/, ({ store, m }) => { const c = new Ctx(store, m[1]!); return file(JSON.stringify({ format: "career-universe-context", kontext: careerContext(c), storyline_format: STORY_FORMAT }, null, 2), `kontext-${c.self().name}-${c.date}.json`); }],

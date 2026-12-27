@@ -40,17 +40,19 @@ function Round({ type, value, onChange }: { type: string; value: string; onChang
     {!own && !num && twoLegs(name) && <Field label="Hin oder zurück"><Sel value={leg} placeholder="Nur ein Spiel" onChange={(v) => onChange(join(name, v))} options={[...LEGS]} /></Field>}
   </>;
 }
-function Editor({ m, d, s, onSaved, onNew }: { m: Any | null; d: Any; s: Any; onSaved: (id: string | null) => void; onNew: () => void }) {
-  const g = useGame(), pl = g.player, f = useForm<Any>(m ? fromMatch(m, d, pl) : { ...blank(d, pl), ...(s.now ? {} : { date: s.start }) }), { v, up, on } = f, [more, setMore] = useState(!pl), [mode, setMode] = useState<"result" | "plan">(m?.status === "played" || (m && m.date <= d.date) || !m ? "result" : "plan");
-  const played = m?.status === "played", result = mode === "result", base = v.date && v.competition.trim().length > 1 && v.opponent.trim().length > 1, ok = base && (!result || (v.gf != null && v.ga != null)), inv = pl && (v.goals ?? 0) + (v.assists ?? 0) > (v.gf ?? 99), same = (n: string) => n.trim().toLowerCase().replace(/^uefa\s+/, ""), known = d.competitions.find((c: Any) => c.name.toLowerCase() === v.competition.trim().toLowerCase()) ?? d.competitions.find((c: Any) => same(c.name) === same(v.competition)), type = v.competition_type || known?.type || typeOf(v.competition) || "cup";
+function Editor({ m, d, s, last, onSaved, onNew }: { m: Any | null; d: Any; s: Any; last: Any; onSaved: (id: string | null, next?: Any) => void; onNew: () => void }) {
+  const g = useGame(), pl = g.player, f = useForm<Any>(m ? fromMatch(m, d, pl) : { ...blank(d, pl), ...(s.now ? {} : { date: s.start }), ...last }), { v, up, on } = f, [more, setMore] = useState(!pl), [picked, setMode] = useState<"result" | "plan" | null>(null);
+  // Ohne eigene Wahl entscheidet das Datum: Was vorbei ist, hat ein Ergebnis, alles andere ist noch nicht gespielt.
+  const mode = picked ?? (m?.status === "played" || (m ? m.date <= d.date : !!v.date && v.date < d.date) ? "result" : "plan");
+  const played = m?.status === "played", result = mode === "result", base = v.date && v.competition.trim().length > 1 && v.opponent.trim().length > 1, score = v.gf != null && v.ga != null, half = (v.gf != null) !== (v.ga != null) || (!score && pl && !!(v.goals || v.assists || v.rating)), bare = result && !played && !score, ok = base && (!result || score || (bare && !half)), inv = pl && (v.goals ?? 0) + (v.assists ?? 0) > (v.gf ?? 99), same = (n: string) => n.trim().toLowerCase().replace(/^uefa\s+/, ""), known = d.competitions.find((c: Any) => c.name.toLowerCase() === v.competition.trim().toLowerCase()) ?? d.competitions.find((c: Any) => same(c.name) === same(v.competition)), type = v.competition_type || known?.type || typeOf(v.competition) || "cup";
   const save = async () => {
     const i = toInput(v, pl);
-    if (!result) { const r = await g.run(m ? "match.update" : "match.plan", { ...(m ? { id: m.id } : {}), date: i.date, competition: i.competition, ...(i.competition_type ? { competition_type: i.competition_type } : {}), opponent: i.opponent, venue: i.venue, team: i.team, round: i.round, derby: i.derby }, { ok: m ? "Termin geändert." : `Spiel gegen ${i.opponent} geplant.` }); if (r && m) onSaved(m.id); else if (r) { onSaved(null); } return; }
+    if (!result || bare) { const r = await g.run(m ? "match.update" : "match.plan", { ...(m ? { id: m.id } : {}), date: i.date, competition: i.competition, ...(i.competition_type ? { competition_type: i.competition_type } : {}), opponent: i.opponent, venue: i.venue, team: i.team, round: i.round, derby: i.derby }, { ok: m ? "Termin geändert." : `Spiel gegen ${i.opponent} geplant.` }); if (r && m) onSaved(m.id); else if (r) onSaved(null, { date: i.date, competition: i.competition, competition_type: i.competition_type ?? "", team: i.team }); return; }
     const r = await g.run("match.save", i, { ok: played ? "Spieltag korrigiert, alle Folgen neu berechnet." : s.now ? `${i.gf}:${i.ga} gegen ${i.opponent}. Statistik, Finanzen und Umfeld sind aktualisiert.` : `${i.gf}:${i.ga} gegen ${i.opponent} nachgetragen.` }); if (r) onSaved(r.id);
   };
   return (
-    <Panel title={played ? "Spieltag bearbeiten" : m ? "Geplantes Spiel" : "Spieltag erfassen"} aside={m && <Btn small tone="ghost" onClick={onNew}><Plus size={14} />Neues Spiel</Btn>}>
-      {!played && <div className="mb-4"><Seg label="Eingabeart" value={mode} onChange={setMode} options={m ? [["result", "Ergebnis eintragen"], ["plan", "Nur den Termin ändern"]] : [["result", "Ergebnis eintragen"], ["plan", "Nur planen"]]} /></div>}
+    <Panel title={played ? "Spieltag bearbeiten" : m ? "Geplantes Spiel" : "Spiel eintragen"} aside={m && <Btn small tone="ghost" onClick={onNew}><Plus size={14} />Neues Spiel</Btn>}>
+      {!played && <div className="mb-4"><Seg label="Eingabeart" value={mode} onChange={setMode} options={m ? [["result", "Ergebnis eintragen"], ["plan", "Nur den Termin ändern"]] : [["plan", "Noch nicht gespielt"], ["result", "Schon gespielt"]]} />{!result && !m && <p className="mt-2 text-[13px] text-mute">Das Ergebnis trägst du nach dem Spiel ein.</p>}</div>}
       <form onSubmit={(e) => { e.preventDefault(); if (ok) save(); }}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Datum"><input type="date" className="field" value={v.date} min={s.start} max={s.end} onChange={on("date")} /></Field>
@@ -80,10 +82,11 @@ function Editor({ m, d, s, onSaved, onNew }: { m: Any | null; d: Any; s: Any; on
           </div>}
           {!pl && v.team === "club" && <div className="mt-5"><h3 className="mb-2 text-[15px]">Aufstellung und Wechsel</h3><Lineup v={v} up={up} d={d} /></div>}
         </>}
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4"><Btn type="submit" tone="main" disabled={!ok || g.busy}>{result ? (played ? "Änderungen speichern" : "Spieltag speichern") : m ? "Termin speichern" : "Spiel planen"}</Btn>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4"><Btn type="submit" tone="main" disabled={!ok || g.busy}>{played ? "Änderungen speichern" : bare && !half ? "Ohne Ergebnis speichern" : result ? "Spieltag speichern" : m ? "Termin speichern" : "Spiel eintragen"}</Btn>
+          {result && half && <span className="text-[13px] text-warn">{score || v.gf != null || v.ga != null ? "Ein Teil vom Ergebnis fehlt noch." : "Für deine Werte fehlt noch das Endergebnis."}</span>}
           {played && <Ask title="Spieltag zurücksetzen?" text="Das Ergebnis wird entfernt und alle daraus entstandenen Prämien, Reaktionen, Meldungen und Wertänderungen werden zurückgenommen. Die Begegnung bleibt als geplantes Spiel erhalten." action="Zurücksetzen" onYes={() => g.run("match.reset", { id: m.id, keep: true }, { ok: "Spieltag zurückgesetzt." })}><RotateCcw size={15} />Zurücksetzen</Ask>}
           {m && <Ask bad title="Spiel löschen?" text={played ? "Das Spiel verschwindet samt aller Folgen." : "Das geplante Spiel wird entfernt."} action="Löschen" onYes={async () => { if (await g.run("match.reset", { id: m.id, keep: false }, { ok: "Spiel gelöscht." })) onNew(); }}><Trash2 size={15} />Löschen</Ask>}
-          {result && v.date > d.date && <span className="text-[13px] text-mute">Die Zeit läuft beim Speichern bis {fmtDate(v.date)} weiter.</span>}
+          {result && score && v.date > d.date && <span className="text-[13px] text-mute">Die Zeit läuft beim Speichern bis {fmtDate(v.date)} weiter.</span>}
         </div>
       </form>
     </Panel>
@@ -103,7 +106,7 @@ function StandingEditor({ d }: { d: Any }) {
   );
 }
 export function Matchday() {
-  const g = useGame(), d = useView("matchday"), r = useRoute(), id = r.query.get("id"), tab = (r.query.get("t") ?? "spiele") as "spiele" | "tabelle", [fresh, setFresh] = useState(0), [filter, setFilter] = useState("");
+  const g = useGame(), d = useView("matchday"), r = useRoute(), id = r.query.get("id"), tab = (r.query.get("t") ?? "spiele") as "spiele" | "tabelle", [fresh, setFresh] = useState(0), [last, setLast] = useState<Any>(null), [filter, setFilter] = useState("");
   const all = useMemo(() => (d ? [...d.matches, ...d.seasons.flatMap((x: Any) => x.matches)] : []), [d]), m = useMemo(() => all.find((x: Any) => x.id === id) ?? null, [all, id]);
   if (!d) return <Loading />;
   const s = d.seasons.find((x: Any) => x.id === (m?.season_id ?? r.query.get("s"))) ?? d.seasons.find((x: Any) => x.now), games: Any[] = s.now ? d.matches : s.matches, at = s.now ? "matchday" : `matchday?s=${s.id}`;
@@ -118,7 +121,7 @@ export function Matchday() {
       {tab === "tabelle" ? <StandingEditor d={d} /> : !g.shell.club && !d.national && s.now ? <NoClub /> : (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
           <div className="min-w-0 space-y-4">
-            <Editor key={`${m?.id ?? "neu"}-${m?.revision ?? 0}-${m?.status ?? ""}-${s.id}-${fresh}`} m={m} d={d} s={s} onSaved={(x) => (x ? g.go(`matchday?id=${x}`) : setFresh(fresh + 1))} onNew={() => { g.go(at); setFresh(fresh + 1); }} />
+            <Editor key={`${m?.id ?? "neu"}-${m?.revision ?? 0}-${m?.status ?? ""}-${s.id}-${fresh}`} m={m} d={d} s={s} last={last?.s === s.id ? last.v : null} onSaved={(x, next) => { if (x) return g.go(`matchday?id=${x}`); setLast(next ? { s: s.id, v: next } : null); setFresh(fresh + 1); }} onNew={() => { setLast(null); g.go(at); setFresh(fresh + 1); }} />
             {m && (m.status === "played" || !s.now) && <Panel title="Trikot"><div className="flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1 basis-60 text-soft">Tausch dein Trikot mit einem Gegner oder heb deins auf, Heim oder Auswärts. Beides kostet, weil der Verein dir den Ersatz berechnet.</p><Btn onClick={() => g.go(`vitrine?t=trikots&m=${m.id}`)}>Trikot holen</Btn></div></Panel>}
             {m?.status === "played" && s.now && <Panel title="Was dieses Spiel ausgelöst hat">{m.effects.length || m.money.length ? <div className="space-y-3"><EffectList items={m.effects} />{m.money.length > 0 && <ul className="num">{m.money.map((t: Any, i: number) => <li key={i} className="flex justify-between border-b border-line py-1 last:border-0"><span>{t.description}</span><span className={t.amount < 0 ? "text-bad" : "text-good"}>{money(t.amount, true)}</span></li>)}</ul>}</div> : <p className="text-mute">Keine messbaren Folgen.</p>}</Panel>}
           </div>

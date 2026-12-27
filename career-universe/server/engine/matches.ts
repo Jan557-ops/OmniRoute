@@ -17,7 +17,7 @@ import { matchInterview } from "./interviews.ts";
 import { money } from "./fmt.ts";
 import { type Schedule, SCHEDULES } from "../data/schedules.ts";
 
-const STAT = ["minutes", "started", "goals", "assists", "rating", "yellow", "red", "captain", "motm", "injury", "injury_days", "special", "table_rank", "formation", "tactic", "possession", "shots", "shots_on", "opp_shots", "xg", "opp_xg", "passes", "corners", "fouls", "attendance", "pens"] as const;
+export const STAT = ["minutes", "started", "goals", "assists", "rating", "yellow", "red", "captain", "motm", "injury", "injury_days", "special", "table_rank", "formation", "tactic", "possession", "shots", "shots_on", "opp_shots", "xg", "opp_xg", "passes", "corners", "fouls", "attendance", "pens"] as const;
 
 export function competitionId(ctx: Ctx, name: string, type?: string): string {
   // „Champions League“ und „UEFA Champions League“ meinen denselben Wettbewerb; der europäische Eintrag gewinnt.
