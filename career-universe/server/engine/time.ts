@@ -8,6 +8,7 @@ import { monthlyMarketDrift } from "./market.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
+import { dailyWorld } from "./world.ts";
 import { dailySponsors, monthlySponsorReview, weeklySponsors } from "./sponsors.ts";
 import { dailyStory } from "./story.ts";
 import { dailyContracts, weeklyTransfers } from "./transfers.ts";
@@ -25,6 +26,7 @@ export function processDay(ctx: Ctx) {
   dailyAppointments(ctx);
   if (weekday(d) === 1) weekly(ctx);
   dailyNational(ctx);
+  dailyWorld(ctx);
   if (isMonthEnd(d)) { monthlySponsorReview(ctx); monthlyMarketDrift(ctx); monthEndFinance(ctx); }
   dailySponsors(ctx);
   if (d.endsWith("-01")) refreshMarkets(ctx);

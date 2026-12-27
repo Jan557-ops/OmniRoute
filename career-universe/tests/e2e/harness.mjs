@@ -13,8 +13,9 @@ export async function serve(dist) {
 }
 /** Gemeinsamer Kontospeicher: mehrere Browser-Kontexte verhalten sich wie mehrere Geräte. */
 export class Account {
-  docs = new Map(); pages = new Set(); saved = []; log = []; asked = []; answer = () => '{"text":"Antwort von Claude"}';
+  docs = new Map(); files = new Map(); pages = new Set(); saved = []; log = []; asked = []; answer = () => '{"text":"Antwort von Claude"}';
   async attach(ctx) {
+    await ctx.route("**/_blob/*", (r) => { const f = this.files.get(decodeURIComponent(new URL(r.request().url()).pathname.split("/").at(-1))); return f ? r.fulfill({ contentType: f.type, body: f.body }) : r.fulfill({ status: 404 }); });
     await ctx.exposeBinding("__claude", async ({ page }, op, a, b) => {
       this.pages.add(page);
       this.log.push(`${Date.now() % 1e6} ${page.where} ${op} ${String(a).slice(-60)} ${op === "set" && !/parts|cps/.test(a) ? JSON.stringify({ seq: JSON.parse(b).seq, d: JSON.parse(b).meta?.game_date }) : ""}`);
@@ -23,6 +24,8 @@ export class Account {
       if (op === "del") { this.docs.delete(a); this.tell(a); return; }
       if (op === "list") return [...this.docs].filter(([k]) => k.startsWith(`${a}/`) && !k.slice(a.length + 1).includes("/"));
       if (op === "save") { this.saved.push({ name: a, size: b.size, head: b.head }); return; }
+      if (op === "upload") { const id = `asset-${this.files.size + 1}`; this.files.set(id, { type: a, body: Buffer.from(b, "base64") }); return id; }
+      if (op === "unload") { this.files.delete(a); return; }
       if (op === "sample") { this.asked.push({ prompt: a, images: b }); return this.answer(a, b); }
     });
     await ctx.addInitScript(() => {
@@ -30,7 +33,7 @@ export class Account {
       window.__changed = (p, d) => subs.get(p)?.forEach((f) => f(snap(p, d)));
       const doc = (p) => ({ get: async () => snap(p, await call("get", p)), set: (d) => call("set", p, JSON.stringify(d)), delete: () => call("del", p), onSnapshot: (f) => { const s = subs.get(p) ?? new Set(); subs.set(p, s); s.add(f); call("get", p).then((d) => f(snap(p, d))); return () => s.delete(f); } });
       const col = (p) => ({ limit: () => col(p), get: async () => ({ docs: (await call("list", p)).map(([k, d]) => snap(k, d)) }) });
-      const caps = { db: { doc, collection: col }, user: { id: async () => "nutzer1" }, downloads: { save: async ({ filename, data }) => { const b = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.buffer ?? data); await call("save", filename, { size: b.length, head: String.fromCharCode(...b.slice(0, 5)) }); return { status: "saved" }; } },
+      const caps = { db: { doc, collection: col }, user: { id: async () => "nutzer1" }, assets: { upload: async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let t = ""; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); const id = await call("upload", b.type, btoa(t)); return { id, url: `/_blob/${id}`, sizeBytes: u.length, contentType: b.type }; }, delete: (id) => call("unload", id) }, downloads: { save: async ({ filename, data }) => { const b = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.buffer ?? data); await call("save", filename, { size: b.length, head: String.fromCharCode(...b.slice(0, 5)) }); return { status: "saved" }; } },
         sample: async (input, o) => ({ text: await call("sample", typeof input === "string" ? input : input.map((m) => m.content).join("\n"), o?.images?.length ?? 0) }) };
       window.claude = { use: async (n) => caps[n] ?? null };
     });

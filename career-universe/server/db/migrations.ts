@@ -147,4 +147,13 @@ ALTER TABLE match ADD COLUMN venue_open INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE contract ADD COLUMN approx INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    version: 7,
+    name: "feed",
+    sql: `
+ALTER TABLE social_post ADD COLUMN pictures_json TEXT;
+ALTER TABLE social_post ADD COLUMN card_json TEXT;
+ALTER TABLE social_post ADD COLUMN club_id TEXT;
+`,
+  },
 ];

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, Heart, Landmark, Mail, MessageCircle, Send, UsersRound } from "lucide-react";
+import { CalendarDays, ChevronLeft, Landmark, Mail, MessageCircle, Send, UsersRound } from "lucide-react";
 import { ROLE_LABEL, STAFF_LABEL, TXN_CATEGORY } from "../../shared/constants.ts";
 import { addMonths, daysInMonth, fmtDate, fmtLong, monthOf, weekday } from "../../shared/dates.ts";
 import { api, useGame, useRoute, useView, type Any } from "../api.tsx";
 import { Trend } from "../charts.tsx";
-import { Avatar, Btn, Check, Chip, cx, Empty, Field, Loading, money, num, PageHead, Sel, Stat } from "../ui.tsx";
+import { Social } from "./social.tsx";
+import { Avatar, Btn, Check, cx, Empty, Field, Loading, money, num, PageHead, Sel } from "../ui.tsx";
 
 type App = "chats" | "social" | "bank" | "kalender" | "mail";
 const APPS: [App, string, typeof Mail][] = [["chats", "Nachrichten", MessageCircle], ["social", "Social Media", UsersRound], ["bank", "Banking", Landmark], ["kalender", "Kalender", CalendarDays], ["mail", "E-Mail", Mail]];
@@ -28,18 +29,6 @@ function Chats({ d, pid }: { d: Any; pid: string | null }) {
       </div>}
     </div>
   );
-}
-function Social({ d }: { d: Any }) {
-  const g = useGame(), [text, setText] = useState(""), [deal, setDeal] = useState(""), [n, setN] = useState(20), [reply, setReply] = useState<Record<string, string>>({}), [only, setOnly] = useState(false);
-  const roots = d.posts.filter((p: Any) => !p.parent_id && (!only || p.own_post)), kids = (id: string) => d.posts.filter((p: Any) => p.parent_id === id).reverse(), own = d.posts.filter((p: Any) => p.own_post && !p.parent_id);
-  const Head = ({ p, s = 38 }: { p: Any; s?: number }) => <div className="flex items-center gap-3"><Avatar name={p.author} size={s} /><div className="min-w-0"><span className="font-semibold">{p.author}</span> <span className="text-mute">@{p.handle}</span><div className="num text-[12.5px] text-mute">{fmtDate(p.date)}{p.deal_id && <span className="ml-2"><Chip>Anzeige</Chip></span>}</div></div></div>;
-  return <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(240px,1fr)]"><div className="min-w-0">
-    <form className="mb-4 rounded-lg border border-line p-3" onSubmit={async (e) => { e.preventDefault(); if (await g.run("social.post", { text: text.trim(), deal_id: deal || null }, { ok: "Beitrag veröffentlicht." })) setText(""); }}><textarea aria-label="Neuer Beitrag" className="field min-h-20" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Was möchtest du teilen?" /><div className="mt-2 flex flex-wrap items-center justify-between gap-2">{d.deals.length > 0 ? <Sel aria-label="Werbepartner" className="!w-auto" value={deal} onChange={setDeal} placeholder="Persönlicher Beitrag" options={d.deals.map((x: Any) => [x.id, `Werbung für ${x.name}`] as [string, string])} /> : <span className="num text-[13px] text-mute">{text.length} / 500</span>}<Btn type="submit" tone="main" disabled={text.trim().length < 2 || g.busy}>Veröffentlichen</Btn></div></form>
-    {!roots.length && <Empty>Noch keine Beiträge.</Empty>}
-    <ul className="space-y-3">{roots.slice(0, n).map((p: Any) => <li key={p.id} className="rounded-lg border border-line p-4"><Head p={p} /><p className="mt-2 text-[15px] whitespace-pre-line">{p.text}</p><div className="num mt-2 flex items-center gap-4 text-[13px] text-mute"><button aria-pressed={!!p.liked} aria-label="Gefällt mir" className={cx("flex items-center gap-1.5 hover:text-ink", p.liked && "text-bad")} onClick={() => g.run("social.like", { id: p.id }, { quiet: true })}><Heart size={15} fill={p.liked ? "currentColor" : "none"} />{num(p.likes)}</button><button className="hover:text-ink" onClick={() => setReply({ ...reply, [p.id]: reply[p.id] ?? "" })}>Kommentieren ({kids(p.id).length})</button></div>
-      {kids(p.id).length > 0 && <ul className="mt-3 space-y-2.5 border-l-2 border-line pl-4">{kids(p.id).map((c: Any) => <li key={c.id}><span className="font-semibold">{c.author}</span> <span className="text-soft">{c.text}</span> <button aria-label="Kommentar gefällt mir" className={cx("num ml-1 text-[12.5px]", c.liked ? "text-bad" : "text-mute hover:text-ink")} onClick={() => g.run("social.like", { id: c.id }, { quiet: true })}>♥ {num(c.likes)}</button></li>)}</ul>}
-      {reply[p.id] !== undefined && <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const t = reply[p.id]!.trim(); if (t && (await g.run("social.reply", { id: p.id, text: t }, { quiet: true }))) setReply(({ [p.id]: _x, ...o }) => o); }}><input autoFocus aria-label="Kommentar" className="field" maxLength={300} value={reply[p.id]} onChange={(e) => setReply({ ...reply, [p.id]: e.target.value })} /><Btn type="submit">Senden</Btn></form>}</li>)}</ul>{roots.length > n && <Btn className="mt-3" onClick={() => setN(n + 20)}>Mehr anzeigen</Btn>}</div>
-    <div className="space-y-5"><div className="flex items-center gap-4"><Avatar name={d.me.name} size={64} /><div><div className="text-lg font-semibold">{d.me.name}</div><div className="text-mute">{g.shell.club?.name ?? "Vereinslos"}</div></div></div><div className="grid grid-cols-2 gap-4"><Stat label="Follower" value={num(d.followers)} /><Stat label="Eigene Beiträge" value={own.length} /></div><Check checked={only} onChange={setOnly}>Nur eigene Beiträge zeigen</Check><div><h3 className="mb-2 text-[15px]">Follower-Entwicklung</h3><Trend data={d.followersHistory} series={[{ key: "value", label: "Follower" }]} height={170} fmt={(v) => num(v)} /></div></div></div>;
 }
 function Bank({ d }: { d: Any }) {
   const g = useGame(), b = d.bank, inc = b.monthly.filter((x: Any) => x.amount > 0).reduce((s: number, x: Any) => s + x.amount, 0), out = b.monthly.filter((x: Any) => x.amount < 0).reduce((s: number, x: Any) => s + x.amount, 0);

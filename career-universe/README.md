@@ -24,7 +24,9 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - Umgekehrt ändert die App nichts in EA FC. Virtuelle Angebote sind als solche gekennzeichnet. Ein Wechsel gilt erst, wenn du ihn im Spiel vollzogen und hier bestätigt hast.
 - Fotoerkennung kann sich irren, darum wird nie ungeprüft gespeichert. Gerade und nah fotografieren hilft.
 - Vereinsstärken und Finanzkraft sind Schätzwerte, die Ligen entsprechen der Saison 2025/26. Beides ist anpassbar; fehlende Vereine lassen sich frei anlegen.
-- Medien, Social-Media-Konten, Marken, Immobilien und Fahrzeugangebote sind fiktiv. Wappen sind selbst gezeichnete Platzhalter in Vereinsfarben.
+- Medien, Marken, Immobilien und Fahrzeugangebote sind fiktiv. Beiträge von Vereinen und Seiten wie 433 im Social-Media-Feed sind simuliert und beziehen sich nur auf deine eingetragenen Spiele.
+- Eigene Bilder für Social Media werden verkleinert und ohne Aufnahmeort als Upload des Artefakts gespeichert. Der Spielstand enthält nur die Kennung, deshalb fehlen sie in exportierten Dateien, die auf einem anderen Konto geöffnet werden.
+- Wappen sind selbst gezeichnete Platzhalter in Vereinsfarben.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
 - Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
 

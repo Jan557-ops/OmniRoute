@@ -6,6 +6,7 @@ import { clamp, Ctx, revertSource, UserError } from "./context.ts";
 import { activeDeals, book, hasInsurance, income, recordMetrics } from "./finance.ts";
 import { compLevel, marketValueDelta } from "./market.ts";
 import { matchNews, matchSocial } from "./media.ts";
+import { worldAfterMatch } from "./world.ts";
 import { matchMessages } from "./chat.ts";
 import { matchInterview } from "./interviews.ts";
 import { money } from "./fmt.ts";
@@ -177,7 +178,7 @@ function applyMatch(ctx: Ctx, m: Row) {
     }
   }
   matchNews(ctx, m, { comp: comp.name, club: club?.name ?? "Mannschaft", records: recs });
-  if (!friendly) { matchSocial(ctx, m, club?.name ?? "Mannschaft"); matchMessages(ctx, m); matchInterview(ctx, m, recs); }
+  if (!friendly) { matchSocial(ctx, m, club?.name ?? "Mannschaft"); worldAfterMatch(ctx, m); matchMessages(ctx, m); matchInterview(ctx, m, recs); }
   for (const r of recs) ctx.note("milestone", r, "chronik");
   recordMetrics(ctx);
 }

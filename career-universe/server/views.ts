@@ -110,13 +110,19 @@ function storyView(c: Ctx) {
   };
 }
 const newsView = (c: Ctx) => ({ news: c.all("SELECT * FROM news WHERE career_id=? ORDER BY date DESC, importance DESC, rowid DESC LIMIT 400") });
+/** Die neuesten Beiträge und dazu alle eigenen samt Kommentaren, egal wie alt. */
+function feedPosts(c: Ctx) {
+  const l = c.all("SELECT rowid n, * FROM social_post WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 600"), have = new Set(l.map((p) => p.id)), clubs = new Map(c.all("SELECT id, short, color1, color2 FROM club WHERE career_id=?").map(({ id, ...k }) => [id, k]));
+  if (l.length === 600) l.push(...c.all("WITH own AS MATERIALIZED (SELECT id FROM social_post WHERE career_id=?1 AND own_post=1 AND parent_id IS NULL) SELECT rowid n, * FROM social_post WHERE career_id=?1 AND (id IN own OR parent_id IN own) ORDER BY date DESC, rowid DESC").filter((p) => !have.has(p.id)));
+  return l.map(({ n: _n, ...p }) => ({ ...p, ...(p.club_id ? clubs.get(p.club_id) : null) }));
+}
 function phone(c: Ctx) {
   const people = c.all("SELECT p.id, p.name, p.role, p.staff_role, p.active, p.club_id, r.trust, r.sympathy FROM person p LEFT JOIN relationship r ON r.person_id=p.id WHERE p.career_id=? AND p.role<>'self' AND (p.active=1 OR EXISTS(SELECT 1 FROM message m WHERE m.person_id=p.id))");
   const msgs = c.all("SELECT * FROM message WHERE career_id=? ORDER BY date, rowid");
   const own = c.self();
   return {
     me: { name: own.name }, date: c.date, people: people.map((p) => ({ ...p, topics: p.active && p.role !== "rival" ? topicsFor(c, p) : [] })), chats: msgs.filter((m) => m.channel === "chat").slice(-1500), emails: msgs.filter((m) => m.channel === "email").slice(-200).reverse(),
-    posts: c.all("SELECT * FROM social_post WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 250"), followers: c.state().followers, followersHistory: c.all("SELECT date,value FROM metric WHERE career_id=? AND name='followers' ORDER BY date"), deals: activeDeals(c),
+    posts: feedPosts(c), followers: c.state().followers, followersHistory: c.all("SELECT date,value FROM metric WHERE career_id=? AND name='followers' ORDER BY date"), deals: activeDeals(c),
     appointments: c.all("SELECT * FROM appointment WHERE career_id=? ORDER BY date"), matches: c.all(`${MATCH} AND m.season_id=? ORDER BY m.date`, c.season.id).map((m) => ({ id: m.id, date: m.date, opponent: m.opponent, venue: m.venue, status: m.status, gf: m.gf, ga: m.ga, comp: m.comp })), tasks: c.all("SELECT * FROM task WHERE career_id=? ORDER BY status='open' DESC, due IS NULL, due, rowid DESC LIMIT 60"),
     bank: { balance: c.balance(), txns: c.all("SELECT * FROM txn WHERE career_id=? AND account='personal' ORDER BY date DESC, rowid DESC LIMIT 60"), history: c.all("SELECT date,value FROM metric WHERE career_id=? AND name='cash' ORDER BY date"), monthly: obligations(c) },
   };

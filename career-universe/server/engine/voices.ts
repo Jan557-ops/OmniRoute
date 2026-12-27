@@ -21,7 +21,7 @@ export function voiceOf(p: Row): Voice {
 const pattern = (t: string) => new RegExp(`^${t.split(/\{\w+\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`);
 /** Nimmt nie einen Satz, den diese Person (oder die Fankurve) schon benutzt hat. Erst wenn alles gesagt ist, kommt der älteste wieder dran. */
 export function fresh<T extends string | [string, string]>(ctx: Ctx, from: Row | "fans" | "press", pool: T[], rng: Rng): T {
-  const said = (from === "fans" ? ctx.all("SELECT text t FROM social_post WHERE career_id=? AND own_post=0 ORDER BY date DESC, rowid DESC LIMIT 150") : from === "press" ? ctx.all("SELECT reaction t FROM interview_question WHERE career_id=? AND reaction IS NOT NULL ORDER BY rowid DESC LIMIT 60") : ctx.all("SELECT text t FROM message WHERE career_id=? AND person_id=? AND direction='in' ORDER BY date DESC, rowid DESC LIMIT 150", from.id)).map((x) => x.t as string);
+  const said = (from === "fans" ? ctx.all("SELECT text t FROM social_post WHERE career_id=? AND own_post=0 ORDER BY date DESC, rowid DESC LIMIT 400") : from === "press" ? ctx.all("SELECT reaction t FROM interview_question WHERE career_id=? AND reaction IS NOT NULL ORDER BY rowid DESC LIMIT 60") : ctx.all("SELECT text t FROM message WHERE career_id=? AND person_id=? AND direction='in' ORDER BY date DESC, rowid DESC LIMIT 150", from.id)).map((x) => x.t as string);
   const age = pool.map((t) => { const r = pattern(typeof t === "string" ? t : t[1]), i = said.findIndex((s) => r.test(s)); return i < 0 ? Infinity : i; }), max = Math.max(...age);
   return rng.pick(pool.filter((_, i) => age[i] === max));
 }

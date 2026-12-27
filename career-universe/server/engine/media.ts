@@ -2,6 +2,7 @@ import type { Row } from "../db/store.ts";
 import type { InfoClass } from "../../shared/constants.ts";
 import { diffDays } from "../../shared/dates.ts";
 import { fresh } from "./voices.ts";
+import { byComp, worldReplies } from "./world.ts";
 import { FAN_HANDLES, OUTLETS } from "../data/names.ts";
 import { clamp, Ctx, type Source } from "./context.ts";
 import { fill } from "./fmt.ts";
@@ -65,7 +66,7 @@ export function matchSocial(ctx: Ctx, m: Row, club: string) {
   const last = ctx.self().name.split(" ").slice(1).join(" ") || ctx.self().name;
   const v = { last, opp: m.opponent, s: `${m.gf}:${m.ga}`, club };
   const win = m.gf > m.ga, loss = m.gf < m.ga;
-  const pool: string[] = [];
+  let pool: string[] = [];
   if (ctx.isPlayer && m.minutes) {
     if (m.goals >= 2) pool.push("{last} war heute nicht zu halten. Einfach nur genießen.", "Mehrfachtorschütze {last}. Rahmt das Trikot ein.", "{last} schon wieder. Mir gehen die Worte aus.", "Kann bitte jemand {last} zudecken, dem ist heute heiß.", "Mein Sohn will jetzt ein {last}-Trikot. Danke auch, teuer.", "{opp} träumt heute Nacht von {last}.");
     else if (m.goals) pool.push("{last} trifft, wenn es darauf ankommt!", "Tor {last}. Mehr muss ich nicht sagen.", "Und wer war’s? {last}. Natürlich.", "Hab {last} vor dem Anpfiff getippt. Screenshot auf Anfrage.", "Typisches {last}-Tor.");
@@ -78,18 +79,22 @@ export function matchSocial(ctx: Ctx, m: Row, club: string) {
   if (!win && !loss) pool.push("{s} gegen {opp}. Zu wenig oder ein Punkt gewonnen? Diskutiert.");
   if (m.derby && win) pool.push("DERBYSIEGER! Diese Stadt schläft heute nicht.");
   if (!ctx.isPlayer) pool.push(win ? "Der Matchplan von {last} hat heute gesessen." : "Die Aufstellung von {last} verstehe, wer will.");
+  pool = byComp(pool, ctx.get("competition", m.competition_id).type);
   for (let i = m.derby || m.goals >= 2 ? 3 : 2; i-- > 0 && pool.length; ) { const t = fresh(ctx, "fans", pool, rng); pool.splice(pool.indexOf(t), 1); fanPost(ctx, fill(t, v), "fan", rng, src); }
 }
 
-export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string) {
-  const s = ctx.state(), rng = ctx.rng("post", ctx.date, text);
-  const likes = Math.round(s.followers * rng.range(0.015, 0.06) * (0.6 + s.fans / 125) * (dealId ? 0.45 : 1));
-  const post = ctx.add("social_post", { date: ctx.date, author: ctx.self().name, handle: handleOf(ctx.self().name), own_post: 1, kind, text, likes, deal_id: dealId });
+export interface Picture { id: string; w: number; h: number }
+export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string, pictures: Picture[] = []) {
+  const s = ctx.state(), rng = ctx.rng("post", ctx.date, text, pictures.length);
+  const likes = Math.round(s.followers * rng.range(0.015, 0.06) * (0.6 + s.fans / 125) * (dealId ? 0.45 : 1) * (pictures.length ? 1.35 : 1));
+  const post = ctx.add("social_post", { date: ctx.date, author: ctx.self().name, handle: handleOf(ctx.self().name), own_post: 1, kind, text, likes, deal_id: dealId, pictures: pictures.length ? pictures : null });
   const src = { type: "post", id: post.id };
   const recent = ctx.one("SELECT COUNT(*) n FROM social_post WHERE career_id=? AND own_post=1 AND parent_id IS NULL AND date>=date(?,'-7 day')", ctx.date)!.n;
+  // Gelöschte Beiträge zählen mit, sonst ließe sich die Grenze umgehen.
+  const paid = ctx.one("SELECT COUNT(*) n FROM effect_log WHERE career_id=? AND target='followers' AND reason='Reichweite eigener Beitrag' AND date>=date(?,'-7 day')", ctx.date)!.n;
   const tone = analyzeTone(text);
   // Mehr als drei Beiträge pro Woche bringen nichts mehr – verhindert Follower-Farming.
-  const reach = recent <= 3 ? 1 : 0;
+  const reach = recent <= 3 && paid < 3 ? 1 : 0;
   const tonal: Record<string, [number, number, string]> = { humble: [0.6, 0.4, "Sympathischer Beitrag"], confident: [0.4, 0, "Selbstbewusster Beitrag"], critical: [-0.8, -1, "Kritischer Beitrag sorgt für Diskussionen"], emotional: [0.6, -0.2, "Emotionaler Beitrag"], evasive: [0, 0, ""], neutral: [0.2, 0.1, "Beitrag kam an"] };
   const [f, md, why] = tonal[tone]!;
   if (reach && why) {
@@ -102,9 +107,10 @@ export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string) 
     critical: ["Endlich sagt’s mal einer.", "Interna gehören nicht hierher.", "Da brodelt es wohl.", "Oha.", "Popcorn steht bereit."], emotional: ["Gänsehaut.", "Danke für die ehrlichen Worte.", "Kopf hoch, wir stehen hinter dir.", "Kurz geschluckt.", "❤️"],
     evasive: ["Und was heißt das jetzt?", "Häh?", "Klartext bitte 😅"], neutral: ["Immer weiter!", "Stark.", "Wann gibt’s das Trikot zu gewinnen?", "Grüße aus Block C.", "Unterschreibst du mir am Samstag was?", "Läuft."],
   };
-  const pool = dealId ? ["Wie viel haben sie dir dafür gezahlt?", "Hab ich schon bestellt.", "Werbung, aber wenigstens gut gemacht.", "Rabattcode?", "Und nächste Woche dann Zahnpasta 😂"] : replies[tone]!;
+  const pool = dealId ? ["Wie viel haben sie dir dafür gezahlt?", "Hab ich schon bestellt.", "Werbung, aber wenigstens gut gemacht.", "Rabattcode?", "Und nächste Woche dann Zahnpasta 😂"] : pictures.length ? [] : replies[tone]!;
+  if (pictures.length) worldReplies(ctx, post, rng.int(2, 4), rng, { src, photo: true }); else if (s.reputation > 40 && rng.chance(0.6)) worldReplies(ctx, post, 1, rng, { src });
   const left = [...pool];
-  for (let i = rng.int(1, 3); i-- > 0; ) { const t = fresh(ctx, "fans", left, rng); left.splice(left.indexOf(t), 1); ctx.store.update("social_post", fanPost(ctx, t, "comment", rng, src).id, { parent_id: post.id, likes: rng.int(0, 60) }); }
+  for (let i = rng.int(1, 3); i-- > 0 && left.length; ) { const t = fresh(ctx, "fans", left, rng); left.splice(left.indexOf(t), 1); ctx.store.update("social_post", fanPost(ctx, t, "comment", rng, src).id, { parent_id: post.id, likes: rng.int(0, 60) }); }
   return post;
 }
 export const handleOf = (name: string) => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
