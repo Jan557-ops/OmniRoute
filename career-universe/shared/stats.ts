@@ -5,23 +5,31 @@ export interface StatMatch {
 }
 export interface Totals {
   matches: number; apps: number; goals: number; assists: number; minutes: number; rating: number | null; wins: number; draws: number; losses: number; gf: number; ga: number;
-  yellow: number; red: number; motm: number; cleanSheets: number; winRate: number; pointsPerGame: number; goalsPer90: number; contributionsPer90: number; minutesPerGoal: number | null;
+  yellow: number; red: number; motm: number; cleanSheets: number; /** Gespielte Partien, deren eigene Werte nicht bekannt sind. */ open: number; /** Deren Mannschaftsbilanz als S/U/N. */ openRecord: string; /** Falsch, wenn zu Einsätzen die Minuten fehlen. */ minutesKnown: boolean; winRate: number; pointsPerGame: number; goalsPer90: number; contributionsPer90: number; minutesPerGoal: number | null;
 }
-export interface Baseline { apps: number; goals: number; assists: number; minutes: number; rating?: number | null; wins: number; draws: number; losses: number; yellow: number; red: number }
+export interface Baseline { apps: number; goals: number; assists: number; minutes: number; rating?: number | null; wins: number; draws: number; losses: number; yellow: number; red: number; motm?: number | null; /** Enthält alle Spiele bis zu diesem Tag; deren Einzelwerte zählen dann nicht noch einmal. */ until?: string | null }
 
+/** Ausgang aus eigener Sicht; ein Elfmeterschießen entscheidet. */
+export function outcome(m: { gf: number; ga: number; pens?: string | null }): -1 | 0 | 1 {
+  const p = m.gf === m.ga ? /^\s*(\d+)\s*[:\-–]\s*(\d+)/.exec(m.pens ?? "") : null;
+  return Math.sign(p ? +p[1]! - +p[2]! : m.gf - m.ga) as -1 | 0 | 1;
+}
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** `mode` entscheidet, was als Einsatz zählt: Spieler nur mit Minuten, Trainer jedes Spiel. */
 export function aggregate(matches: StatMatch[], mode: "player" | "coach" = "player", baselines: Baseline[] = []): Totals {
-  const t = { matches: 0, apps: 0, goals: 0, assists: 0, minutes: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, yellow: 0, red: 0, motm: 0, cleanSheets: 0 };
-  let rs = 0, rn = 0;
+  const t = { matches: 0, apps: 0, goals: 0, assists: 0, minutes: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, yellow: 0, red: 0, motm: 0, cleanSheets: 0, open: 0 };
+  let rs = 0, rn = 0, noMin = 0; const rec = [0, 0, 0];
+  const until = baselines.reduce((a, b) => (b.until && b.until > a ? b.until : a), "");
   for (const m of matches) {
     if (m.status && m.status !== "played") continue;
+    if (m.date <= until) { t.gf += m.gf; t.ga += m.ga; continue; }
     t.matches++;
+    if (mode === "player" && m.minutes == null) { t.open++; rec[1 - outcome(m)]!++; }
     const played = mode === "coach" || (m.minutes ?? 0) > 0;
     // Bilanz zählt für Spieler nur bei eigenem Einsatz – sonst würde die Karrierequote fremde Spiele enthalten.
     if (played) {
       t.apps++;
-      if (m.gf > m.ga) t.wins++; else if (m.gf < m.ga) t.losses++; else t.draws++;
+      const o = outcome(m as any); if (o > 0) t.wins++; else if (o < 0) t.losses++; else t.draws++;
       if (m.ga === 0) t.cleanSheets++;
       t.goals += m.goals ?? 0; t.assists += m.assists ?? 0; t.minutes += m.minutes ?? 0; t.yellow += m.yellow ?? 0; t.red += m.red ?? 0; t.motm += +(m.motm ?? 0);
       if (m.rating != null) { rs += m.rating; rn++; }
@@ -29,13 +37,14 @@ export function aggregate(matches: StatMatch[], mode: "player" | "coach" = "play
     t.gf += m.gf; t.ga += m.ga;
   }
   for (const b of baselines) {
-    t.matches += b.apps; t.apps += b.apps; t.goals += b.goals; t.assists += b.assists; t.minutes += b.minutes; t.wins += b.wins; t.draws += b.draws; t.losses += b.losses; t.yellow += b.yellow; t.red += b.red;
+    t.matches += b.apps; t.apps += b.apps; t.goals += b.goals; t.assists += b.assists; t.minutes += b.minutes; t.wins += b.wins; t.draws += b.draws; t.losses += b.losses; t.yellow += b.yellow; t.red += b.red; t.motm += b.motm ?? 0;
+    if (b.apps && !b.minutes) noMin++;
     if (b.rating != null) { rs += b.rating * b.apps; rn += b.apps; }
   }
   const decided = t.wins + t.draws + t.losses;
   return {
-    ...t, rating: rn ? r2(rs / rn) : null, winRate: decided ? r2((t.wins / decided) * 100) : 0, pointsPerGame: decided ? r2((t.wins * 3 + t.draws) / decided) : 0,
-    goalsPer90: t.minutes ? r2((t.goals / t.minutes) * 90) : 0, contributionsPer90: t.minutes ? r2(((t.goals + t.assists) / t.minutes) * 90) : 0, minutesPerGoal: t.goals ? Math.round(t.minutes / t.goals) : null,
+    ...t, openRecord: rec.join("/"), minutesKnown: !noMin, rating: rn ? r2(rs / rn) : null, winRate: decided ? r2((t.wins / decided) * 100) : 0, pointsPerGame: decided ? r2((t.wins * 3 + t.draws) / decided) : 0,
+    goalsPer90: t.minutes && !noMin ? r2((t.goals / t.minutes) * 90) : 0, contributionsPer90: t.minutes && !noMin ? r2(((t.goals + t.assists) / t.minutes) * 90) : 0, minutesPerGoal: t.goals && !noMin ? Math.round(t.minutes / t.goals) : null,
   };
 }
 export function groupBy<T>(list: T[], key: (t: T) => string): Map<string, T[]> {

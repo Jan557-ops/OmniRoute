@@ -52,3 +52,7 @@ npm run dev
 **Ablauf:** Die Oberfläche ruft `web/backend.ts`, dieses `server/routes.ts`. Jede Änderung ist ein geprüftes Kommando mit Protokoll, dadurch ist alles rückspulbar. KI-Antworten werden gegen ein Schema geprüft und können nur Texte liefern, keine Datenbankeinträge ändern. Weitere KI-Anbieter lassen sich über `setModel()` in `server/ai.ts` anschließen.
 
 **Neue Inhalte:** Story-Vorlagen liegen in `server/story/`, Vereine und Stammdaten in `server/data/`, das Datenmodell in `server/db/migrations.ts`.
+
+## Laufende Karrieren übernehmen
+
+`createCareer` nimmt optional `past` entgegen (`server/engine/past.ts`): frühere Saisons, Verträge, Titel, Ergebnisse und Spielplan. Übernommenes löst keine Meldungen, Zahlungen oder Marktwertänderungen aus. Unbekanntes bleibt leer und wird als „–“ oder „unbekannt“ angezeigt. Eine Vorab-Zeile mit `until` enthält alle Spiele bis zu diesem Tag, damit einzelne Ergebnisse nicht doppelt zählen.

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type Rea
 import { ChevronLeft, X } from "lucide-react";
 import { INFO_CLASS_LABEL } from "../shared/constants.ts";
 import { fmtDate } from "../shared/dates.ts";
+import { outcome } from "../shared/stats.ts";
 import { useGame, type Any } from "./api.tsx";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -104,7 +105,7 @@ export function Crest({ c, size = 36 }: { c?: { short?: string; color1?: string;
 }
 export const Avatar = ({ name, size = 36, role }: { name: string; size?: number; role?: string }) => { const h = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7); return <span aria-hidden title={role} className="grid shrink-0 place-items-center rounded-full font-bold" style={{ width: size, height: size, fontSize: size * 0.36, background: `oklch(0.34 0.05 ${h})`, color: `oklch(0.9 0.06 ${h})` }}>{name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("")}</span>; };
 export const resultTone = (gf: number, ga: number) => (gf > ga ? "S" : gf < ga ? "N" : "U");
-export const Outcome = ({ gf, ga, size = 22 }: { gf: number; ga: number; size?: number }) => { const r = resultTone(gf, ga); return <span aria-label={r === "S" ? "Sieg" : r === "N" ? "Niederlage" : "Unentschieden"} className={cx("grid shrink-0 place-items-center rounded text-[12px] font-bold", r === "S" ? "bg-good text-[#06210f]" : r === "N" ? "bg-bad text-[#2b0906]" : "bg-edge text-ink")} style={{ width: size, height: size }}>{r}</span>; };
+export const Outcome = ({ gf, ga, pens, size = 22 }: { gf: number; ga: number; pens?: string | null; size?: number }) => { const o = outcome({ gf, ga, pens }), r = resultTone(o, 0); return <span aria-label={r === "S" ? "Sieg" : r === "N" ? "Niederlage" : "Unentschieden"} className={cx("grid shrink-0 place-items-center rounded text-[12px] font-bold", r === "S" ? "bg-good text-[#06210f]" : r === "N" ? "bg-bad text-[#2b0906]" : "bg-edge text-ink")} style={{ width: size, height: size }}>{r}</span>; };
 export const Table = ({ head, children, right = [], min = 0 }: { head: ReactNode[]; children: ReactNode; right?: number[]; min?: number }) => <div className="overflow-x-auto"><table className="num w-full border-collapse text-left" style={{ minWidth: min || undefined }}><thead><tr className="border-b border-line text-[12.5px] text-mute">{head.map((h, i) => <th key={i} className={cx("px-2 py-2 font-medium whitespace-nowrap", right.includes(i) && "text-right")}>{h}</th>)}</tr></thead><tbody className="[&>tr:last-child]:border-0 [&>tr]:border-b [&>tr]:border-line/70 [&_td]:px-2 [&_td]:py-2">{children}</tbody></table></div>;
 export const Day = ({ d }: { d?: string | null }) => <span className="num whitespace-nowrap">{d ? fmtDate(d) : "–"}</span>;
 export function useForm<T extends Record<string, Any>>(init: T) { const [v, set] = useState<T>(init); return { v, set, up: (p: Partial<T>) => set((o) => ({ ...o, ...p })), on: <K extends keyof T>(k: K) => (x: Any) => set((o) => ({ ...o, [k]: x && typeof x === "object" && "target" in x ? x.target.value : x })) }; }

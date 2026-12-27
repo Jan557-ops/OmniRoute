@@ -16,7 +16,7 @@ export function competitionId(ctx: Ctx, name: string, type?: string): string {
   const c = ctx.one("SELECT id FROM competition WHERE career_id=? AND name=? COLLATE NOCASE", name.trim());
   return c?.id ?? ctx.add("competition", { name: name.trim(), type: type ?? "cup" }).id;
 }
-const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, team: i.team ?? "club", round: i.round || null, derby: i.derby ? 1 : 0 });
+const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: i.round || null, derby: i.derby ? 1 : 0 });
 
 export function planMatch(ctx: Ctx, i: Row): Row {
   if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Datum liegt außerhalb der laufenden Saison.");
@@ -85,7 +85,8 @@ export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
 
 /** Meilensteine aus den bis dahin gespeicherten Spielen. */
 function milestones(ctx: Ctx, m: Row): string[] {
-  const before = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND id<>? AND date<=? AND team=?", m.id, m.date, m.team);
+  const cups = new Set(ctx.all("SELECT id FROM competition WHERE career_id=? AND type='friendly'").map((x) => x.id)), friendly = (x: Row) => cups.has(x.competition_id);
+  const before = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND id<>? AND date<=? AND team=?", m.id, m.date, m.team).filter((x) => !friendly(x));
   const base = m.team === "club" ? ctx.all("SELECT * FROM baseline_stat WHERE career_id=?") : [];
   const mode = ctx.career.mode;
   const b = aggregate(before as any, mode, base as any), out: string[] = [];
@@ -116,6 +117,8 @@ export function opponentLevel(ctx: Ctx, m: Row): number {
   return ctx.one("SELECT AVG(level) l FROM club WHERE career_id=? AND league_id=?", ctx.season.league_id)?.l ?? 72;
 }
 function applyMatch(ctx: Ctx, m: Row) {
+  // Nachgetragene Einzelwerte aus der übernommenen Vorgeschichte: Marktwert und Ansehen enthalten diese Spiele bereits.
+  if (m.team === "club" && ctx.one("SELECT 1 x FROM baseline_stat WHERE career_id=? AND until>=?", m.date)) return;
   const src = { type: "match", id: m.id };
   const comp = ctx.get("competition", m.competition_id), club = m.club_id ? ctx.get("club", m.club_id) : undefined;
   const level = compLevel(ctx, m), w = 0.35 + level / 130, friendly = comp.type === "friendly";

@@ -137,4 +137,14 @@ CREATE TABLE project(${own}, club_id TEXT NOT NULL ${ref("club").replace("TEXT "
 CREATE TABLE squad_transfer(${own}, direction TEXT NOT NULL, person_id ${ref("person")}, name TEXT NOT NULL, position TEXT, overall INTEGER, birth_date TEXT, other_club TEXT NOT NULL, fee INTEGER NOT NULL DEFAULT 0, wage INTEGER NOT NULL DEFAULT 0, years INTEGER NOT NULL DEFAULT 3, status TEXT NOT NULL, date TEXT NOT NULL, note TEXT, info_class TEXT NOT NULL DEFAULT 'planned');
 `,
   },
+  {
+    version: 6,
+    name: "vorgeschichte",
+    sql: `
+ALTER TABLE baseline_stat ADD COLUMN motm INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE baseline_stat ADD COLUMN until TEXT;
+ALTER TABLE match ADD COLUMN venue_open INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE contract ADD COLUMN approx INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

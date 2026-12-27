@@ -15,11 +15,12 @@ import { addAgent, addPerson, clubPeople, seedPrivatePeople } from "./people.ts"
 import { seedSponsors } from "./sponsors.ts";
 import { setContract } from "./transfers.ts";
 import { deliver } from "./chat.ts";
+import { importPast, pastSchema } from "./past.ts";
 
 export const isoDate = z.string().refine(isIsoDate, "Bitte ein gültiges Datum angeben");
 const eur = z.number().int().min(0).max(2_000_000_000);
 const opt = <T extends z.ZodType>(t: T) => t.nullish().transform((v) => v ?? null);
-export const baselineSchema = z.object({ season_label: z.string().regex(/^\d{4}\/\d{2}$/, "Format: 2025/26"), club_name: z.string().min(1).max(80), competition: z.string().min(1).max(80), apps: z.number().int().min(0).max(120), goals: z.number().int().min(0).max(200).default(0), assists: z.number().int().min(0).max(200).default(0), minutes: z.number().int().min(0).max(12000).default(0), rating: z.number().min(0).max(10).nullish(), wins: z.number().int().min(0).max(120).default(0), draws: z.number().int().min(0).max(120).default(0), losses: z.number().int().min(0).max(120).default(0), yellow: z.number().int().min(0).max(60).default(0), red: z.number().int().min(0).max(20).default(0) });
+export const baselineSchema = z.object({ season_label: z.string().regex(/^\d{4}\/\d{2}$/, "Format: 2025/26"), club_name: z.string().min(1).max(80), competition: z.string().min(1).max(80), apps: z.number().int().min(0).max(120), goals: z.number().int().min(0).max(200).default(0), assists: z.number().int().min(0).max(200).default(0), minutes: z.number().int().min(0).max(12000).default(0), rating: z.number().min(0).max(10).nullish(), wins: z.number().int().min(0).max(120).default(0), draws: z.number().int().min(0).max(120).default(0), losses: z.number().int().min(0).max(120).default(0), yellow: z.number().int().min(0).max(60).default(0), red: z.number().int().min(0).max(20).default(0), motm: z.number().int().min(0).max(120).default(0), until: isoDate.nullish() });
 export const createSchema = z.object({
   name: z.string().trim().min(2, "Bitte einen Namen angeben").max(80), birth_date: isoDate, nationality: z.enum(NATIONS), mode: z.enum(MODES), game_date: isoDate, season_start: isoDate.optional(),
   club: z.object({ name: z.string().trim().min(2).max(80), league: z.string().trim().min(2).max(80), country: z.string().max(60).optional(), color1: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), color2: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), level: z.number().int().min(40).max(95).optional() }),
@@ -27,7 +28,7 @@ export const createSchema = z.object({
   wage: opt(eur), contract_until: opt(isoDate), release_clause: opt(eur), goals: z.array(z.string().trim().min(2).max(160)).max(12).default([]), start_money: z.number().int().min(-10_000_000).max(2_000_000_000).default(0),
   difficulty: z.enum(DIFFICULTIES).default("Profi"), realism: z.enum(REALISM_LEVELS).default("realistic"), event_frequency: z.enum(FREQUENCIES).default("normal"), coach_name: opt(z.string().max(80)), agent_style: z.number().int().min(0).max(4).default(1),
   national: z.object({ status: z.enum(["none", "squad"]).default("none"), caps: z.number().int().min(0).max(250).default(0), goals: z.number().int().min(0).max(200).default(0), captain: z.boolean().default(false) }).default({ status: "none", caps: 0, goals: 0, captain: false }),
-  baseline: z.array(baselineSchema).max(60).default([]), generate_squad: z.boolean().default(false), transfer_budget: opt(eur), wage_budget: opt(eur), save_name: opt(z.string().max(80)), seed: z.string().max(64).optional(),
+  baseline: z.array(baselineSchema).max(60).default([]), generate_squad: z.boolean().default(false), transfer_budget: opt(eur), wage_budget: opt(eur), save_name: opt(z.string().max(80)), seed: z.string().max(64).optional(), past: pastSchema.optional(),
 });
 export type CreateInput = z.input<typeof createSchema>;
 
@@ -97,6 +98,7 @@ export function createCareer(store: Store, raw: CreateInput): string {
     ctx.task("Erste Begegnung planen", { detail: "Trage dein nächstes Spiel im Matchday Center ein oder importiere den Spielplan.", link: "matchday", dedupe: "first-fixture" });
     if (i.mode === "player" && (!i.market_value || !i.wage)) ctx.task("Profil vervollständigen", { detail: "Marktwert oder Gehalt fehlen. Ohne diese Angaben bleiben die zugehörigen Simulationen inaktiv.", link: "einstellungen", dedupe: "profile" });
     if (i.mode === "coach" && !i.generate_squad) ctx.task("Kader erfassen", { detail: "Importiere deinen Kader per CSV oder lege Spieler an.", link: "kader", dedupe: "squad" });
+    if (i.past) importPast(ctx, i.past, (c) => addClub(ctx, c));
     recordMetrics(ctx);
     ctx.commit();
     return id;

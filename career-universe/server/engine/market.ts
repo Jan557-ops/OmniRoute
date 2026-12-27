@@ -22,7 +22,9 @@ export const coachWage = (finance: number, reputation: number) => nice(1_800 * M
 export function formOf(ctx: Ctx, n = 5): number | null {
   const col = ctx.isPlayer ? "rating" : "CASE WHEN gf>ga THEN 8.2 WHEN gf=ga THEN 6.6 ELSE 5.2 END";
   const r = ctx.all(`SELECT ${col} v FROM match WHERE career_id=? AND status='played' AND team='club' AND ${ctx.isPlayer ? "rating IS NOT NULL AND minutes>0" : "1=1"} ORDER BY date DESC, rowid DESC LIMIT ?`, n);
-  return r.length ? r.reduce((a, x) => a + x.v, 0) / r.length : null;
+  if (r.length) return r.reduce((a, x) => a + x.v, 0) / r.length;
+  // Ohne bewertete Einzelspiele hilft der übernommene Notenschnitt der laufenden Saison.
+  return ctx.isPlayer ? (ctx.one("SELECT rating FROM baseline_stat WHERE career_id=? AND season_label=? AND rating IS NOT NULL ORDER BY apps DESC LIMIT 1", ctx.season.label)?.rating ?? null) : null;
 }
 /** Marktwertänderung nach einem Spiel, gedeckelt pro Spiel und relativ zum Wert vor zwölf Monaten. */
 export function marketValueDelta(ctx: Ctx, m: Row): number {
@@ -40,7 +42,7 @@ export function marketValueDelta(ctx: Ctx, m: Row): number {
   return capByYear(ctx, p.market_value, p.market_value * (1 + pct / 100)) - p.market_value;
 }
 export function capByYear(ctx: Ctx, current: number, next: number): number {
-  const ref = ctx.one("SELECT value FROM metric WHERE career_id=? AND name='market_value' AND date>=? ORDER BY date LIMIT 1", addDays(ctx.date, -365))?.value ?? current;
+  const ref = ctx.one("SELECT value FROM metric WHERE career_id=? AND name='market_value' AND date>=? ORDER BY date LIMIT 1", ((d) => (d > ctx.career.start_date ? d : ctx.career.start_date))(addDays(ctx.date, -365)))?.value ?? current;
   // Der Deckel bremst nur die Engine; ein vom Nutzer gesetzter höherer/niedrigerer Wert bleibt unangetastet.
   const hi = Math.max(current, ref * (1 + ctx.cfg.mvYearUpPct / 100)), lo = Math.min(current, ref * (1 - ctx.cfg.mvYearDownPct / 100));
   return Math.round(clamp(next, lo, hi));

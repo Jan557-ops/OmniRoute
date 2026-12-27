@@ -11,7 +11,7 @@ type Block = { t: "h1" | "h2" | "p" | "li" | "meta"; s: string } | { t: "table";
 /** Gemeinsame Inhaltsstruktur für Markdown und PDF. */
 function blocks(c: Ctx): { title: string; sub: string; blocks: Block[] } {
   const b: Block[] = [], me = c.self(), n = (v: number | null) => (v == null ? "–" : v.toLocaleString("de-DE")), seasons = c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? ORDER BY s.start_date");
-  const base = c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), t = aggregate(c.all("SELECT * FROM match WHERE career_id=? AND status='played' AND team='club'") as any, c.career.mode, base as any);
+  const base = c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), t = aggregate(c.all("SELECT * FROM match WHERE career_id=? AND status='played' AND team='club' AND competition_id NOT IN (SELECT id FROM competition WHERE type='friendly')") as any, c.career.mode, base as any);
   b.push({ t: "h1", s: "Überblick" }, { t: "p", s: `${me.name}${me.birth_date ? `, geboren am ${fmtLong(me.birth_date)}` : ""}${me.nationality ? `, ${me.nationality}` : ""}. Dokumentiert seit ${fmtLong(c.career.start_date)}, Stand ${fmtLong(c.date)}.` });
   b.push({ t: "table", head: ["Spiele", "S", "U", "N", ...(c.isPlayer ? ["Tore", "Vorlagen", "Ø Note"] : ["Tore", "Punkte/Spiel"])], rows: [[String(t.apps), String(t.wins), String(t.draws), String(t.losses), ...(c.isPlayer ? [String(t.goals), String(t.assists), n(t.rating)] : [`${t.gf}:${t.ga}`, n(t.pointsPerGame)])]] });
   const aw = c.all("SELECT a.*, s.label FROM award a LEFT JOIN season s ON s.id=a.season_id WHERE a.career_id=? ORDER BY a.date");
@@ -21,7 +21,7 @@ function blocks(c: Ctx): { title: string; sub: string; blocks: Block[] } {
     const r = s.review ?? seasonReview(c, { ...s, final_rank: s.final_rank ?? currentRank(c, s.id) });
     b.push({ t: "h1", s: `Saison ${s.label}` }, { t: "meta", s: `${s.club ?? "Ohne Verein"}${s.final_rank ? ` · Platz ${s.final_rank}` : ""}${s.status === "active" ? " · laufend" : ""}` });
     for (const p of r.text) b.push({ t: "p", s: p });
-    if (r.competitions?.length) b.push({ t: "table", head: ["Wettbewerb", "Spiele", "S/U/N", ...(c.isPlayer ? ["Tore", "Vorlagen", "Ø Note"] : ["Tore", "Punkte/Spiel"])], rows: r.competitions.map((x: Row) => [x.name, String(x.apps), `${x.wins}/${x.draws}/${x.losses}`, ...(c.isPlayer ? [String(x.goals), String(x.assists), n(x.rating)] : [`${x.gf}:${x.ga}`, n(x.pointsPerGame)])]) });
+    if (r.competitions?.length) b.push({ t: "table", head: ["Wettbewerb", "Spiele", "S/U/N", ...(c.isPlayer ? ["Tore", "Vorlagen", "Ø Note"] : ["Tore", "Punkte/Spiel"])], rows: r.competitions.map((x: Row) => x.open && !x.apps ? [x.name, String(x.open), x.openRecord, "–", "–", "–"] : [x.name, String(x.apps), `${x.wins}/${x.draws}/${x.losses}`, ...(c.isPlayer ? [String(x.goals), String(x.assists), n(x.rating)] : [`${x.gf}:${x.ga}`, n(x.pointsPerGame)])]) });
     const ch = c.all("SELECT * FROM chronicle WHERE career_id=? AND season_id=? AND kind NOT IN ('season') ORDER BY date, rowid", s.id);
     if (ch.length) { b.push({ t: "h2", s: "Chronik" }); for (const e of ch) b.push({ t: "li", s: `${fmtDate(e.date)}: ${e.title}${e.body ? ` – ${e.body}` : ""}${e.info_class === "confirmed" ? "" : ` [${INFO_CLASS_LABEL[e.info_class as keyof typeof INFO_CLASS_LABEL]}]`}` }); }
   }
