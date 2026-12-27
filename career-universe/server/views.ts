@@ -1,3 +1,5 @@
+import { ownRow } from "../shared/table.ts";
+import { claims, nextFinal } from "./engine/honours.ts";
 import { schedule } from "./engine/schedule.ts";
 import { daysLeft, hurtNow, hurtOn, hurtSpans } from "./engine/injury.ts";
 import { openGames, scheduleOf } from "./engine/matches.ts";
@@ -54,15 +56,15 @@ function popups(c: Ctx): Row[] {
 function alerts(c: Ctx) {
   return { date: c.date, moment: openMoment(c), list: c.all("SELECT * FROM alert WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 200"), answered: c.all("SELECT * FROM moment WHERE career_id=? AND status='done' ORDER BY date DESC, rowid DESC LIMIT 30").flatMap((r) => { const m = momentCard(c, r); return m ? [{ id: m.id, date: m.date, title: m.title, choice: m.choice }] : []; }) };
 }
-function nextGame(c: Ctx) {
-  const m = c.one("SELECT m.id, m.opponent, m.date, m.venue, m.venue_open, m.round, m.team, m.derby, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 1", c.date);
+function nextGame(c: Ctx, id?: string) {
+  const m = c.one(`SELECT m.id, m.opponent, m.date, m.venue, m.venue_open, m.round, m.team, m.derby, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ${id ? "AND m.id=?" : ""} ORDER BY m.date LIMIT 1`, c.date, ...(id ? [id] : []));
   return m ? { ...m, missed: !!hurtOn(c, m.date), big: weight(m.comp, m.type, m.round), days: diffDays(c.date, m.date) } : null;
 }
 function shell(c: Ctx) {
   const club = c.club(), me = c.self(), h = hurtNow(c);
   return {
     id: c.id, name: c.career.name, mode: c.career.mode, date: c.date, person: { id: me.id, name: me.name }, club: clubMini(club) ?? null, accent: c.career.settings?.accent ?? club?.color1 ?? null, season: { id: c.season.id, label: c.season.label, end: c.season.end_date, over: c.date >= c.season.end_date },
-    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c), injury: h ? { name: h.name, since: h.since, until: h.until, days: daysLeft(c, h) } : null,
+    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c), claims: claims(c), final: ((f) => (f ? nextGame(c, f.id) : null))(nextFinal(c)), injury: h ? { name: h.name, since: h.since, until: h.until, days: daysLeft(c, h) } : null,
     counts: {
       alerts: count(c, "SELECT COUNT(*) n FROM alert WHERE career_id=? AND seen=0"),
       story: count(c, "SELECT COUNT(*) n FROM event_instance WHERE career_id=? AND status='open'"), news: count(c, "SELECT COUNT(*) n FROM news WHERE career_id=? AND is_read=0"), messages: count(c, "SELECT COUNT(*) n FROM message WHERE career_id=? AND direction='in' AND is_read=0"),
@@ -74,13 +76,13 @@ function dashboard(c: Ctx) {
   const map = oppClubs(c), p = c.profile(), st = c.state(), contract = c.contract(), a = assets(c), mode = c.career.mode;
   const played = c.all(`${MATCH} AND m.status='played' ORDER BY m.date DESC, m.rowid DESC LIMIT 12`), season = c.all(`${MATCH} AND m.status='played' AND m.season_id=? AND m.team='club' AND c.type<>'friendly' ORDER BY m.date`, c.season.id);
   const base = c.all("SELECT * FROM baseline_stat WHERE career_id=? AND season_label=?", c.season.label), standing = c.all("SELECT s.* FROM standing s WHERE s.career_id=? AND s.season_id=? AND s.competition_id=? ORDER BY s.rank", c.season.id, c.season.league_id);
-  const own = standing.findIndex((s) => s.team.toLowerCase() === (c.club()?.name ?? "").toLowerCase());
+  const own = standing.indexOf(ownRow(standing as any[], c.club() as any) as any);
   const mvs = c.all("SELECT date, value FROM metric WHERE career_id=? AND name='market_value' ORDER BY date DESC LIMIT 24").reverse();
   return {
     profile: p ? { ...p, age: c.age() } : null, age: c.age(), state: st, contract: contract ? { ...contract, club: c.one("SELECT name FROM club WHERE career_id=? AND id=?", contract.club_id)?.name, months: monthsBetween(c.date, contract.end_date) } : null,
     next: withClub(map, c.all(`${MATCH} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 4`, c.date)), overdue: c.all(`${MATCH} AND m.status='planned' AND m.season_id=? AND m.date<? ORDER BY m.date`, c.season.id, c.date), last: withClub(map, played.slice(0, 5)), form: formOf(c),
     formCurve: played.filter((m) => m.rating != null || mode === "coach").slice(0, 12).reverse().map((m) => ({ date: m.date, opponent: m.opponent, rating: m.rating, gf: m.gf, ga: m.ga, points: m.gf > m.ga ? 3 : m.gf === m.ga ? 1 : 0 })),
-    totals: aggregate(season as any, mode, base as any), rank: coach.currentRank(c), standing: own < 0 ? standing.slice(0, 5) : standing.slice(Math.max(0, own - 2), Math.max(5, own + 3)), leagueName: c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name ?? null,
+    totals: aggregate(season as any, mode, base as any), rank: coach.currentRank(c), standing: (own < 0 ? standing.slice(0, 5) : standing.slice(Math.max(0, own - 2), Math.max(5, own + 3))).map((s) => ({ ...s, own: s === standing[own] })), leagueName: c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name ?? null,
     marketValue: mvs, assets: a, goals: c.career.goals, tasks: c.all("SELECT * FROM task WHERE career_id=? AND status='open' ORDER BY due IS NULL, due, rowid LIMIT 12"), news: c.all("SELECT * FROM news WHERE career_id=? ORDER BY date DESC, importance DESC, rowid DESC LIMIT 6"),
     messages: c.all("SELECT m.id, m.channel, m.text, m.subject, m.date, m.person_id, COALESCE(p.name,m.sender_name) sender FROM message m LEFT JOIN person p ON p.id=m.person_id WHERE m.career_id=? AND m.direction='in' AND m.is_read=0 ORDER BY m.date DESC, m.rowid DESC LIMIT 5"),
     events: c.all("SELECT id,title,category,due,text FROM event_instance WHERE career_id=? AND status='open' ORDER BY due"), appointments: c.all("SELECT * FROM appointment WHERE career_id=? AND status='planned' AND date>=? ORDER BY date LIMIT 6", addDays(c.date, -3)),

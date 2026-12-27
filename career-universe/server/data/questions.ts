@@ -11,6 +11,26 @@ type Line = [kinds: string, topic: string, q: string, a: string, b: string, c: s
 const parse = ([k, topic, q, a, b, c, when]: Line): Question => { const [kinds, mode] = k.split("@") as [string, ("player" | "coach")?]; return { kinds: kinds.split(" "), mode, topic, q, o: [a, b, c].map(answer), when }; };
 
 const LINES: Line[] = [
+  /* ── Endspiel, Titel, Auszeichnung ── */
+  ["final", "open", "In zwei Tagen spielen Sie ein Finale. Wie schläft man da?", "h|Kurz. Aber das gehört dazu.|F+2 M+1", "c|Hervorragend. Nervös dürfen die anderen sein.|O+2 F+1", "e|Auf der linken Seite.|F+1"],
+  ["final", "open", "Finale gegen {opp}. Was war Ihr erster Gedanke, als das feststand?", "m|Dass ich zu Hause anrufen muss.|f+4 F+1", "c|Dass wir das Ding holen.|F+2 O+1", "h|Dass wir noch lange nichts gewonnen haben.|c+2 M+1"],
+  ["final", "opp", "Wo sehen Sie {opp} im Vorteil?", "h|Sie stehen nicht zufällig hier. Das reicht als Warnung.|M+2", "c|Nirgends. Das sage ich mit allem Respekt.|O+2 M-0.5", "e|Das würde ich Ihnen am Tag danach verraten.|M+0.5"],
+  ["final", "pressure", "Ein einziges Spiel entscheidet. Hilft Ihnen dieser Druck oder schadet er?", "c|Ohne Druck würde ich gar nicht erst warm.|O+2 F+1", "h|Er ist da, das spürt jeder. Wichtig ist, dass man ihn teilt.|t+3", "m|Ich habe als Kind von genau so einem Tag geträumt. Das ist kein Druck, das ist ein Geschenk.|F+3"],
+  ["final", "family", "Wer sitzt am Finaltag für Sie auf der Tribüne oder vor dem Fernseher?", "m|Die Leute, die mich schon kannten, als keiner zugeschaut hat.|f+5 F+2", "h|Familie und Freunde. Und die sind nervöser als ich.|f+3", "e|Hoffentlich viele. Mehr sage ich nicht."],
+  ["final", "comp", "Was bedeutet Ihnen {comp}?", "m|Wenn die Musik oder der Einlauf kommt, bin ich zehn Jahre alt.|F+3", "c|Eine Medaille, die noch fehlt.|O+1 F+2", "h|Es ist das Ergebnis von sehr viel Arbeit von sehr vielen Leuten.|S+2 t+1"],
+  ["final", "tipp", "Verlängerung, Elfmeterschießen: Haben Sie das geübt?", "h|Ja. Und trotzdem hätte ich es gern nach neunzig Minuten erledigt.|c+1 F+1", "c|Brauchen wir nicht.|F+2 O+1", "e|Sie haben gerade meinen Puls erhöht."],
+  ["champion", "open", "{title}. Haben Sie es schon begriffen?", "m|Nein. Und ich will auch gar nicht, dass das so schnell geht.|F+3", "c|Ja. Dafür habe ich vom ersten Tag an gearbeitet.|O+2", "h|Erst, als ich die anderen gesehen habe, wie sie sich in den Armen lagen.|t+3"],
+  ["champion", "open", "Beschreiben Sie diesen Titel in drei Worten.", "e|Endlich. Müde. Mehr.|F+2", "m|Für meine Leute.|f+4", "c|Nur der Anfang.|O+2 F+1"],
+  ["champion", "who", "Wem gehört dieser Titel am meisten?", "h|Denen, die nie auf den Fotos sind. Zeugwart, Physios, Küche.|S+3 F+2", "m|Meiner Familie. Die hat auf vieles verzichtet.|f+5", "c|Allen. Aber ein Stück davon behalte ich.|F+1 O+1"],
+  ["champion", "when", "Wann wussten Sie, dass es klappt?", "h|Nie. Das ist wahrscheinlich das Geheimnis.|c+2 M+1", "c|Im Sommer.|F+2 O+1", "e|Als der Pokal auf meinem Schoß lag."],
+  ["champion", "party", "Wer hat beim Feiern am längsten durchgehalten?", "e|Was in der Kabine passiert, bleibt in der Kabine.|t+2 M-0.5", "h|Ich war um elf im Bett. Fragen Sie bitte niemanden, ob das stimmt.|F+2", "c|Einer musste ja der Letzte sein.|F+2 c-1"],
+  ["champion", "more", "Was kommt nach so einem Titel?", "c|Der nächste.|O+2 F+2", "h|Urlaub im Kopf, für einen Tag. Dann geht es weiter.|c+2", "m|Erst mal ein langes Frühstück mit den Menschen, die mir wichtig sind.|f+3 F+1"],
+  ["award", "open", "{title}. Was ging Ihnen durch den Kopf, als Sie davon erfahren haben?", "h|Dass ich das ohne die Mannschaft niemals bekommen hätte.|t+4", "c|Dass es Zeit wurde.|O+2 M-0.5", "m|Ich habe zuerst zu Hause angerufen. Da wurde es laut.|f+4 F+1"],
+  ["award", "open", "Glückwunsch zur Auszeichnung. Wo kommt sie hin?", "e|Dahin, wo der Staub am wenigsten hinkommt.|F+1", "m|Zu meiner Familie. Die hat mehr Platz und mehr Geduld.|f+4", "c|Neben die nächste.|O+2 F+1"],
+  ["award@player", "who", "Wem haben Sie das zu verdanken?", "h|Dem Trainer, der mich hat machen lassen.|c+4", "m|Den Leuten, die mich früher zum Training gefahren haben.|f+4 F+1", "c|Mir selbst ein bisschen auch.|O+2 F-0.5"],
+  ["award", "rank", "Persönliche Auszeichnung oder Titel mit der Mannschaft: Was zählt mehr?", "h|Der Titel. Jedes Mal.|t+4 F+1", "c|Warum nicht beides?|F+2 O+1", "e|Fragen Sie das meinen Schrank."],
+  ["award", "proof", "Gab es Leute, die Ihnen das nicht zugetraut haben?", "k|Ja, und einige davon sitzen heute hier.|M-2 F+2", "h|Bestimmt. Die haben mir auch geholfen, ohne es zu wissen.|M+1 F+1", "m|Ich selbst, manchmal. Das war am schwersten.|F+3"],
+  ["award@player", "more", "Was können Sie noch besser machen?", "h|Fragen Sie den Trainer, der hat eine Liste.|c+3", "c|Es nächstes Jahr wiederholen.|O+2 F+1", "e|Diese Frage beantworten zum Beispiel.|F+1"],
   /* ── Sieg ── */
   ["win", "open", "{s} gegen {opp}. Was war heute der Schlüssel?", "h|Wir haben das als Einheit gemacht. Da ist jeder für den anderen gelaufen.|t+2 F+1 c+1", "c|Wir waren besser, so einfach ist das.|O+2 M+0.5", "e|Das analysieren wir in Ruhe."],
   ["win", "open", "Glückwunsch zum Sieg. Wie fühlt sich das gerade an?", "h|Gut. Und müde. Beides gehört zusammen.", "m|Fragen Sie mich morgen, gerade bin ich einfach nur glücklich.", "c|So, wie es sich anfühlen soll. Gern öfter."],

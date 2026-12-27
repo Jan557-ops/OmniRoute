@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Trophy as TrophyIcon } from "lucide-react";
 import { fmtDate } from "../shared/dates.ts";
 import { useGame, type Any } from "./api.tsx";
 import { cupOf, Trophy } from "./art.tsx";
@@ -45,9 +45,14 @@ export function Popups({ hold }: { hold: boolean }) {
   if (m && !gone.includes(m.id)) { const later = () => { setGone((l) => [...l, m.id]); void g.run("moment.later", { id: m.id }, { quiet: true }); }; return <Modal key={m.id} title={m.title} onClose={later}><Moment m={m} onDone={setDone} /><div className="mt-4 flex justify-end"><Btn tone="ghost" onClick={later}>Später</Btn></div></Modal>; }
   return null;
 }
-/** Leiste am Spieltag und am Tag davor. */
+/** Du hast von einem Titel oder einer Auszeichnung erzählt, oder die Tabelle zeigt es. Ein Tipp, und alle wissen Bescheid. */
+export function ClaimStrip() {
+  const g = useGame(), c = g.shell.claims?.[0]; if (!c) return null;
+  return <div className="border-b border-lamp/50 bg-lamp/12"><div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6"><TrophyIcon size={17} className="shrink-0 text-lamp" /><span className="min-w-0 flex-1 basis-52 leading-snug"><b>{c.text}</b> <span className="text-soft">Einmal eintragen, dann wissen es alle.</span></span><span className="flex gap-2"><Btn small tone="ghost" disabled={g.busy} onClick={() => g.run("claim.drop", { key: c.key }, { quiet: true })}>Nein</Btn><Btn small tone="main" disabled={g.busy} onClick={() => g.run("award.add", { kind: c.kind, name: c.name, date: c.date })}>Eintragen</Btn></span></div></div>;
+}
+/** Leiste am Spieltag und am Tag davor, bei einem Endspiel schon zehn Tage vorher. */
 export function MatchStrip({ page }: { page: string }) {
-  const g = useGame(), s = g.shell, n = s.next; if (!n || n.days > 1 || (page === "matchday" && n.days === 0)) return null;
+  const g = useGame(), s = g.shell, n = s.next && s.next.days <= 1 ? s.next : s.final; if (!n || (page === "matchday" && n.days === 0)) return null;
   const where = n.venue_open ? "gegen" : n.venue === "A" ? "bei" : "gegen", big = n.big >= 2 && !n.missed;
-  return <div className={cx("border-b", big ? "border-lamp/50 bg-lamp/12" : "border-line bg-panel")}><div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-6"><b className={cx("wide", n.days === 0 || big ? "text-lamp" : "")}>{n.days ? "Morgen ist Spieltag" : "Heute ist Spieltag"}{n.missed && " ohne dich"}</b><span className="min-w-0">{where} {n.opponent}<span className="text-mute"> · {n.comp}{n.round ? `, ${n.round}` : ""}</span></span><span className="ml-auto">{n.days === 0 ? <Btn small tone="main" onClick={() => g.go(`matchday?id=${n.id}`)}>Ergebnis eintragen</Btn> : <Btn small onClick={() => g.go(`matchday?id=${n.id}`)}>Spiel öffnen</Btn>}</span></div></div>;
+  return <div className={cx("border-b", big ? "border-lamp/50 bg-lamp/12" : "border-line bg-panel")}><div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-6"><b className={cx("wide", n.days === 0 || big ? "text-lamp" : "")}>{n.big === 3 && !n.missed ? (n.days > 1 ? `Noch ${n.days} Tage bis zum Finale` : n.days ? "Morgen ist das Finale" : "Heute ist das Finale") : n.days ? "Morgen ist Spieltag" : "Heute ist Spieltag"}{n.missed && " ohne dich"}</b><span className="min-w-0">{where} {n.opponent}<span className="text-mute"> · {n.comp}{n.round ? `, ${n.round}` : ""}</span></span><span className="ml-auto">{n.days === 0 ? <Btn small tone="main" onClick={() => g.go(`matchday?id=${n.id}`)}>Ergebnis eintragen</Btn> : <Btn small onClick={() => g.go(`matchday?id=${n.id}`)}>Spiel öffnen</Btn>}</span></div></div>;
 }

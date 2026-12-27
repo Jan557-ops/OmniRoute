@@ -1,3 +1,4 @@
+import { ownRow } from "../../shared/table.ts";
 import type { Row } from "../db/store.ts";
 import { addDays, addMonths, addYears, ageAt, diffDays, fmtDate, isMonthEnd, monthOf, weekday } from "../../shared/dates.ts";
 import { POSITIONS, POSITION_GROUP, SQUAD_ROLES, STAFF_LABEL } from "../../shared/constants.ts";
@@ -44,8 +45,7 @@ export function objectiveProgress(ctx: Ctx, o: Row): { value: number; ok: boolea
   return { value: 0, ok: o.status === "done", text: "Wird manuell bewertet" };
 }
 export const currentRank = (ctx: Ctx, seasonId = ctx.season.id): number | null => {
-  const own = ctx.one("SELECT name FROM club WHERE career_id=? AND id=?", ctx.career.club_id)?.name;
-  const st = ctx.one("SELECT s.rank, s.updated FROM standing s JOIN competition c ON c.id=s.competition_id WHERE s.career_id=? AND s.season_id=? AND c.type='league' AND s.team=? COLLATE NOCASE", seasonId, own ?? "");
+  const st = ownRow(ctx.all("SELECT s.team, s.rank, s.updated FROM standing s JOIN competition c ON c.id=s.competition_id WHERE s.career_id=? AND s.season_id=? AND c.type='league'", seasonId) as any[], ctx.club() as any);
   const m = ctx.one("SELECT table_rank, date FROM match WHERE career_id=? AND season_id=? AND table_rank IS NOT NULL ORDER BY date DESC, rowid DESC LIMIT 1", seasonId);
   return st && (!m || st.updated >= m.date) ? st.rank : (m?.table_rank ?? null);
 };

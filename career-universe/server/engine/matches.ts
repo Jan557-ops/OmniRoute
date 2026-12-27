@@ -76,7 +76,7 @@ export function matchdayNote(ctx: Ctx, m: Row) {
 /** Verletzung von Hand eintragen, die Prognose ändern oder dich wieder fit melden. Das heutige Spiel stellt sich sofort darauf ein. */
 export function reportInjury(ctx: Ctx, i: { injury: string; days: number }) {
   const isNew = setInjury(ctx, i.injury, i.days); refreshToday(ctx);
-  if (isNew) { for (const x of ctx.all("SELECT id FROM interview WHERE career_id=? AND status='open' AND kind IN ('preview','derby')")) ctx.save("interview", x.id, { status: "expired", summary: "Der Termin wurde wegen deiner Verletzung abgesagt." }); hurtNews(ctx, hurtNow(ctx)!); }
+  if (isNew) { for (const x of ctx.all("SELECT id FROM interview WHERE career_id=? AND status='open' AND kind IN ('preview','derby','final')")) ctx.save("interview", x.id, { status: "expired", summary: "Der Termin wurde wegen deiner Verletzung abgesagt." }); hurtNews(ctx, hurtNow(ctx)!); }
 }
 export function reportFit(ctx: Ctx) { const h = hurtNow(ctx); setFit(ctx); refreshToday(ctx); backInTeam(ctx, h!); }
 export function backInTeam(ctx: Ctx, h: Pick<Hurt, "since">) { ctx.note("health", "Du bist wieder fit", "dashboard", { level: 2, detail: "Ab jetzt trainierst und spielst du wieder normal mit." }); fitAgain(ctx, h.since); }

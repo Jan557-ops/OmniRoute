@@ -11,6 +11,8 @@ export const isPrivate = (v: Voice) => ["partner", "parent", "sibling", "friend"
 export function voiceOf(p: Row): Voice {
   const bio = String(p.bio ?? "");
   if (p.role === "family" || p.role === "friend") {
+    // „Beste Freundin“ und „Freundin aus der Schule“ sind Freundschaften, keine Beziehung.
+    if (p.role === "friend" && /\b(beste|gute|alte) freundin|freundin aus\b/i.test(bio)) return "friend";
     if (/freundin|partnerin|partner\b|verlobte|ehefrau|ehemann|ehepartner/i.test(bio)) return "partner";
     if (p.role === "friend") return "friend";
     return /mutter|vater|mama|papa|eltern/i.test(bio) ? "parent" : /bruder|schwester|geschwister/i.test(bio) ? "sibling" : "family";

@@ -9,6 +9,7 @@ import { monthlyMarketDrift } from "./market.ts";
 import { hurtOn, hurtSpans } from "./injury.ts";
 import { backInTeam, matchdayNote, resultTask } from "./matches.ts";
 import { fanPost, publish } from "./media.ts";
+import { dailyHonours, nextFinal } from "./honours.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
 import { dailyFamous, discuss } from "./social.ts";
@@ -34,6 +35,7 @@ export function processDay(ctx: Ctx) {
   dailyAppointments(ctx);
   if (weekday(d) === 1) weekly(ctx);
   dailyTrips(ctx);
+  dailyHonours(ctx);
   dailyNear(ctx);
   dailyNational(ctx);
   dailyWorld(ctx);
@@ -105,8 +107,9 @@ export function attend(ctx: Ctx, id: string, yes: boolean): string {
 function dailyMatches(ctx: Ctx) {
   const next = ctx.one("SELECT * FROM match WHERE career_id=? AND status='planned' AND team='club' AND date>? ORDER BY date LIMIT 1", ctx.date);
   if (next && diffDays(ctx.date, next.date) === 2 && !hurtOn(ctx, next.date)) { // Verletzt gibt es keinen Vorbericht mit dir.
-    const first = ctx.flag("first_match_pending");
-    if (first && first === ctx.career.club_id) { createInterview(ctx, "first_match", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A" } }); ctx.setFlag("first_match_pending", null); }
+    const first = ctx.flag("first_match_pending"), last = nextFinal(ctx, 2);
+    if (last && last.id === next.id) createInterview(ctx, "final", { facts: { opp: next.opponent, comp: last.comp, cup: true }, src: { type: "fixture", id: next.id } });
+    else if (first && first === ctx.career.club_id) { createInterview(ctx, "first_match", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A" } }); ctx.setFlag("first_match_pending", null); }
     else if (next.derby) createInterview(ctx, "derby", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A", derby: true } });
     else previewInterview(ctx, next);
     if (next.derby) publish(ctx, { category: "Spieltag", info: "planned", importance: 2, headline: `Derbyfieber: ${ctx.club()?.name} trifft auf ${next.opponent}`, body: `In zwei Tagen steht das Derby gegen ${next.opponent} an. In der Stadt gibt es kaum noch ein anderes Thema.` });

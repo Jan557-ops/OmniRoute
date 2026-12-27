@@ -5,6 +5,7 @@ import { clamp, Ctx, type Source, UserError } from "./context.ts";
 import { clubState, currentRank, objectiveProgress, seasonObjectives } from "./coach.ts";
 import { income } from "./finance.ts";
 import { list, money, plural } from "./fmt.ts";
+import { honour } from "./honours.ts";
 import { publish } from "./media.ts";
 import { clubPeople } from "./people.ts";
 import { processDay } from "./time.ts";
@@ -39,14 +40,16 @@ export function addAward(ctx: Ctx, a: { kind: "title" | "personal"; name: string
   if (a.kind === "title" && sameTitle(ctx, a.name, a.season_id ?? ctx.season.id)) throw new UserError(`„${a.name.trim()}“ steht für diese Saison schon in deiner Vitrine.`);
   const row = ctx.add("award", { season_id: a.season_id ?? ctx.season.id, kind: a.kind, name: a.name.trim(), date: a.date ?? ctx.date, note: a.note, source_type: a.src?.type, source_id: a.src?.id });
   const src = { type: "award", id: row.id }, title = a.kind === "title", me = ctx.self().name, team = a.team ?? ctx.club()?.name;
-  ctx.note("title", title ? `${team ?? me} gewinnt: ${a.name}` : `Ausgezeichnet: ${a.name}`, `vitrine?a=${row.id}`, { level: a.src && !a.quiet ? 3 : 2, detail: a.note ? `${a.note}. Steht jetzt in deiner Vitrine.` : "Steht jetzt in deiner Vitrine.", src });
+  const league = title && ctx.season.league_id && ctx.one("SELECT id FROM competition WHERE career_id=? AND id=? AND name=? COLLATE NOCASE", ctx.season.league_id, a.name.trim());
+  ctx.note("title", title ? `${team ?? me} ${league ? "ist Meister" : "gewinnt"}: ${a.name}` : `Ausgezeichnet: ${a.name}`, `vitrine?a=${row.id}`, { level: a.src && !a.quiet ? 3 : 2, detail: a.note ? `${a.note}. Steht jetzt in deiner Vitrine.` : "Steht jetzt in deiner Vitrine.", src });
   ctx.chronicle(title ? "title" : "award", title ? `Titelgewinn: ${a.name}` : `Auszeichnung: ${a.name}`, a.note ?? `Saison ${ctx.season.label}`, { importance: 4, date: a.date, src });
-  publish(ctx, { category: title ? "Titel" : "Auszeichnung", info: "confirmed", importance: 3, headline: title ? `${team ?? me} gewinnt: ${a.name}` : `${me} erhält Auszeichnung: ${a.name}`, body: title ? `Der Titel „${a.name}“ geht an ${team ?? me}. ${me} hat daran entscheidenden Anteil.` : `${me} wurde mit „${a.name}“ geehrt.`, persons: [me], src });
+  publish(ctx, { category: title ? "Titel" : "Auszeichnung", info: "confirmed", importance: 3, headline: title ? `${team ?? me} ${league ? "ist Meister" : "gewinnt"}: ${a.name}` : `${me} erhält Auszeichnung: ${a.name}`, body: title ? `Der Titel „${a.name}“ geht an ${team ?? me}. ${me} hat daran entscheidenden Anteil.` : `${me} wurde mit „${a.name}“ geehrt.`, persons: [me], src });
   ctx.adjust("reputation", title ? 3 : 2, a.name, src); ctx.adjust("fans", title ? 5 : 2, a.name, src); ctx.adjust("morale", 5, a.name, src);
   if (title && !ctx.isPlayer) ctx.adjust("board", 8, a.name, src);
   ctx.adjust("followers", ctx.state().followers * (title ? 0.05 : 0.03) * ctx.cfg.followerGrowth, a.name, src);
   const c = ctx.contract();
   if (title && c?.title_bonus) income(ctx, { amount: c.title_bonus, category: "title_bonus", text: `Titelprämie: ${a.name}`, key: `title:${row.id}`, ref: { type: "contract", id: c.id }, src });
+  if (!a.quiet) honour(ctx, row, !!a.team && a.team !== ctx.club()?.name);
   return row;
 }
 

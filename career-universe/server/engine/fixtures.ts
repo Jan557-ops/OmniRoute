@@ -5,6 +5,7 @@ import { LATE_FIXTURE } from "../data/plan.ts";
 import { deliver } from "./chat.ts";
 import type { Ctx } from "./context.ts";
 import { fill } from "./fmt.ts";
+import { finalBuzz } from "./honours.ts";
 import { hurtNow, hurtOn } from "./injury.ts";
 import { clearClashes, inMood, near } from "./outings.ts";
 import { dayName, dayWord } from "./schedule.ts";
@@ -33,6 +34,7 @@ export function hurtLine(ctx: Ctx): string {
 }
 /** Ein Spiel wurde kurzfristig eingetragen: Alle, die es angeht, wissen es sofort und nicht erst am nächsten Tag. */
 export function fixtureNews(ctx: Ctx, ids: string[]) {
+  if (ctx.isPlayer || ctx.club()) finalBuzz(ctx, true); // Ein Endspiel spricht sich schon Tage vorher herum.
   const l = ids.map((id) => ctx.one(`${FULL} AND m.id=?`, id)).filter((m): m is Row => !!m && m.status === "planned" && m.date >= ctx.date && m.date <= addDays(ctx.date, 3)).sort((a, b) => a.date.localeCompare(b.date)), m = l[0];
   if (!m) return;
   clearClashes(ctx);

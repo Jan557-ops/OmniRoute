@@ -57,6 +57,10 @@ const add = (ctx: Ctx, kind: string, author: string, h: string, text: string, li
 const talked = (ctx: Ctx, p: Row) => { discuss(ctx, p.id); return p; };
 const clubPost = (ctx: Ctx, c: Row, text: string, rng: Rng, o: PostOpts = {}) => talked(ctx, add(ctx, "club", c.name, handle(c.name), text, 60 * Math.exp((c.prestige ?? 40) * 0.083) * rng.range(0.5, 1.7), c.id, o));
 const pagePost = (ctx: Ctx, text: string, rng: Rng, o: PostOpts = {}, big = false) => { const [n, h, reach] = big ? MEDIA[0]! : rng.pick(MEDIA); return talked(ctx, add(ctx, "media", n, h, text, reach * rng.range(0.4, 1.8), null, o)); };
+/** Der eigene Verein und eine große Seite zu Titeln, Auszeichnungen und Endspielen, jeder in seiner Sprache. Mit Spiel hängt die Paarung daran. */
+const pairing = (ctx: Ctx, m?: Row) => { const own = ctx.club(); if (!m || !own) return undefined; const a = side(own, own.name), b = side(clubByName(ctx, m.opponent), m.opponent), away = m.venue === "A" && !m.venue_open; return { t: "next", a: away ? b : a, b: away ? a : b, comp: [m.comp, m.round].filter(Boolean).join(", ") }; };
+export function clubSays(ctx: Ctx, pool: Record<Lang, string[]>, v: Row, rng: Rng, src: Source, m?: Row) { const c = clubByName(ctx, ctx.club()?.name ?? ""); if (c) clubPost(ctx, c, fill(fresh(ctx, "fans", pool[LANG[c.country] ?? "en"], rng), v), rng, { src, card: pairing(ctx, m) }); }
+export const pageSays = (ctx: Ctx, pool: string[], v: Row, rng: Rng, src: Source, m?: Row) => pagePost(ctx, fill(fresh(ctx, "fans", pool, rng), v), rng, { src, card: pairing(ctx, m) }, true);
 /** Kommentare aus aller Welt unter einem Beitrag: jede Person höchstens einmal, in ihrer Sprache. */
 export function worldReplies(ctx: Ctx, post: Row, n: number, rng: Rng, o: { src?: Source; photo?: boolean } = {}) {
   const me = ctx.self().name, last = me.split(" ").slice(1).join(" ") || me, left = [...WORLD_FANS];

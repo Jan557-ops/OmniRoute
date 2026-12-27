@@ -3,7 +3,7 @@ import { Award, Bell, Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn,
 import { addDays, fmtDate, fmtLong } from "../shared/dates.ts";
 import { GameProvider, nav, ToastHost, useGame, useRoute, useView, type Any } from "./api.tsx";
 import { accentOf, Btn, Crest, cx, Loading, Modal } from "./ui.tsx";
-import { KIND, MatchStrip, Popups } from "./alerts.tsx";
+import { ClaimStrip, KIND, MatchStrip, Popups } from "./alerts.tsx";
 import { HurtStrip } from "./injury.tsx";
 import { status, saveNow } from "../web/backend.ts";
 import { StartPage } from "./pages/start.tsx";
@@ -91,7 +91,7 @@ function Frame() {
           <Clock onPick={() => setPick(true)} /><SaveMark />
           {pick && <DateDialog onClose={() => setPick(false)} />}
         </header>
-        <HurtStrip /><MatchStrip page={r.page} />
+        <HurtStrip /><ClaimStrip /><MatchStrip page={r.page} />
         <main id="inhalt" className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-3 py-5 sm:px-6"><Suspense fallback={<Loading />}><P key={r.page} /></Suspense></main>
       </div>
       <Popups hold={g.busy} />

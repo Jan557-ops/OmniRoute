@@ -5,6 +5,7 @@ import { outcome } from "../../shared/stats.ts";
 import { HURT_ADVICE } from "../data/hurt.ts";
 import { FINALE } from "../data/plan.ts";
 import { Ctx, UserError, type Source } from "./context.ts";
+import { honourHeard } from "./honours.ts";
 import { fill } from "./fmt.ts";
 import { analyzeTone } from "./media.ts";
 import { formOf } from "./market.ts";
@@ -149,7 +150,7 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   const question = /\?\s*$/.test(text.trim());
   // Vorschlag wie „lass was essen gehen“: Unter dem Chat erscheint die Auswahl. Gebucht wird erst, was du dort bestätigst.
   const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date, ctx.date, abroad(ctx)).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
-  const me = { ...p, id: p.id } as Row, plain = aiReply ? null : JOKE.test(text) && !kind && group(v) !== "formal" ? say(ctx, p, JOKED[group(v) as "near" | "work"], "joke") : askedPlan(ctx, me, text) ?? heard(ctx, me, text);
+  const me = { ...p, id: p.id } as Row, plain = aiReply ? null : JOKE.test(text) && !kind && group(v) !== "formal" ? say(ctx, p, JOKED[group(v) as "near" | "work"], "joke") : honourHeard(ctx, me, text) ?? askedPlan(ctx, me, text) ?? heard(ctx, me, text);
   const reply = aiReply ?? (plan ? (yes ? (dayFull(ctx, me, plan, text)?.text ?? sayWhere(ctx, p)) : sayNo(ctx, p)) : plain ? plain : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
   // Mehrere kurze Nachrichten kommen einzeln an, wie im echten Chat.
   const lines = aiReply ? reply.split("\n").map((x) => x.trim()).filter(Boolean) : [reply];

@@ -5,6 +5,7 @@ import { ANSWERS, ANYWHERE, BY_TAG, FOLK, type Folk, folkBy, type Line, TALK, TO
 import { under } from "../data/under.ts";
 import type { Row } from "../db/store.ts";
 import type { Ctx } from "./context.ts";
+import { claimIn } from "./honours.ts";
 import { fill } from "./fmt.ts";
 import { analyzeTone, handleOf } from "./media.ts";
 import type { Rng } from "./rng.ts";
@@ -47,8 +48,10 @@ const GOALY = /\btor(e|es)?\b|treffer|abschluss|jubel|jubeln|keeper|\bgol\b|\bbu
 function subject(ctx: Ctx, p: Row): { first?: Line[]; main: Line[]; side: Line[]; vars: Row; n: [number, number]; famous: keyof typeof CREATOR_SAYS; chance: number; german: number } {
   const me = ctx.self().name, vars: Row = { me, last: lastName(me), club: ctx.club()?.name ?? "Team", who: p.author }, f = famousBy.get(p.handle);
   const m = p.source_type === "match" && p.source_id ? ctx.one("SELECT m.*, k.type comp_type FROM match m LEFT JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.id=?", p.source_id) : undefined;
+  const big = p.source_type === "award" ? (ctx.one("SELECT kind FROM award WHERE career_id=? AND id=?", p.source_id)?.kind === "title" ? TALK.title : TALK.award) : p.source_type === "fixture" ? TALK.final : undefined, says = p.own_post && !p.deal_id ? claimIn(p.text ?? "") : null;
   if (p.own_post) {
     const s = ctx.state(), size = Math.log10(Math.max(100, s.followers)) * 3, n: [number, number] = [Math.round(size), Math.round(size) + 5], base = { vars, n, famous: (p.pictures?.length ? "photo" : "post") as "photo", chance: Math.min(0.95, s.reputation / 60), german: 0.55 };
+    if (says) return { ...base, main: says.kind === "title" ? TALK.title : TALK.award, side: p.pictures?.length ? TALK.photo : TALK.title };
     return p.deal_id ? { ...base, main: TALK.ad, side: TALK.neutral } : p.pictures?.length ? { ...base, main: TALK.photo, side: p.text ? TALK[analyzeTone(p.text) as "neutral"] ?? TALK.neutral : TALK.neutral } : { ...base, main: TALK[analyzeTone(p.text ?? "") as "neutral"] ?? TALK.neutral, side: TALK.neutral };
   }
   if (m) {
@@ -58,6 +61,7 @@ function subject(ctx: Ctx, p: Row): { first?: Line[]; main: Line[]; side: Line[]
     const main = hero ? (m.goals >= 3 ? [...TALK.three, ...star] : star) : played && m.rating != null && m.rating < 6 && p.kind !== "club" ? [...TALK.poor, ...only(TALK[res])] : only(TALK[res]);
     return { main, side: p.kind === "fan" ? TALK.fan : only(TALK[res]), vars: v, n: p.kind === "fan" ? [3, 7] : p.kind === "media" ? [13, 19] : f ? [10, 16] : [10, 15], famous: res === "loss" ? "loss" : "match", chance: p.kind === "fan" ? 0.08 : hero ? 0.75 : 0.25, german: p.kind === "media" ? 0.35 : f ? 0.75 : 0.5 };
   }
+  if (big) return { main: big, side: big, vars: { ...vars, opp: p.source_type === "fixture" ? ctx.one("SELECT opponent FROM match WHERE career_id=? AND id=?", p.source_id)?.opponent ?? "" : "" }, n: p.kind === "fan" ? [3, 6] : [10, 16], famous: "match", chance: p.kind === "fan" ? 0.08 : 0.8, german: p.kind === "media" ? 0.35 : 0.55 };
   if (f) return { first: split(under(p.text), f.lang as Tongue | undefined), main: [...BY_TAG[f.tag], ...ANYWHERE], side: ANYWHERE, vars, n: [8, 13], famous: "friends", chance: 0.6, german: /[äöüß]|\b(ich|der|die|das|und|nicht|heute|mein)\b/i.test(p.text) ? 0.85 : 0.3 };
   if (p.kind === "club") { const next = p.card?.t === "next", own = p.club_id === ctx.career.club_id; return { main: next ? TALK.next : TALK.club, side: TALK.club, vars: { ...vars, opp: next ? [p.card.a, p.card.b].find((x: Row) => x.name !== p.author)?.name : "" }, n: [8, 14], famous: "post", chance: next || own ? 0.2 : 0.1, german: 0.5 }; }
   if (p.kind === "media") { const a = answers(p.text), known = p.text.includes(vars.last); return { first: known ? [] : a, main: known ? TALK.known : TALK.page, side: TALK.page, vars, n: [11, 17], famous: known ? "match" : "friends", chance: 0.45, german: 0.3 }; }
