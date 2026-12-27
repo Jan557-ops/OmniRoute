@@ -10,6 +10,7 @@ import { formOf } from "./market.ts";
 import { applyEffects } from "./effects.ts";
 import { askedPlan, dayFull, heard, inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
 import type { PlanKind } from "../data/outings.ts";
+import { abroad } from "./homes.ts";
 import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
 
 export interface Option { id: string; label: string; effects?: string[]; reply?: string; memory?: [string, number] }
@@ -94,8 +95,8 @@ function recall(ctx: Ctx, p: Row): string {
 }
 /** Erinnerungen sind in der dritten Person gespeichert („hat …“) und werden für die direkte Anrede umgestellt. */
 const toYou = (t: string): string | null => {
-  const m = t.match(/^(hat|ist|wollte|war) (.+)$/);
-  return m ? `${m[2]} ${{ hat: "hast", ist: "bist", wollte: "wolltest", war: "warst" }[m[1]!]}` : null;
+  const m = t.match(/^(hat|ist|wollte|war) ([^,]+)(,.+)?$/);
+  return m ? `${m[2]!.trim()} ${{ hat: "hast", ist: "bist", wollte: "wolltest", war: "warst" }[m[1]!]}${m[3] ?? ""}` : null;
 };
 const FREE: Record<string, string[]> = { humble: ["sympathy.p+2", "trust.p+1"], confident: ["respect.p+2"], critical: ["sympathy.p-2", "trust.p-1"], emotional: ["sympathy.p+3"], evasive: [], neutral: ["sympathy.p+1"] };
 export function answerMessage(ctx: Ctx, messageId: string, optionId: string) {
@@ -136,7 +137,7 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   const tier = (r?.trust ?? 50) > 68 ? 2 : (r?.trust ?? 50) > 38 ? 1 : 0;
   const question = /\?\s*$/.test(text.trim());
   // Vorschlag wie „lass was essen gehen“: Unter dem Chat erscheint die Auswahl. Gebucht wird erst, was du dort bestätigst.
-  const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
+  const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date, ctx.date, abroad(ctx)).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
   const me = { ...p, id: p.id } as Row, plain = aiReply ? null : askedPlan(ctx, me, text) ?? heard(ctx, me, text);
   const reply = aiReply ?? (plan ? (yes ? (dayFull(ctx, me, plan, text)?.text ?? sayWhere(ctx, p)) : sayNo(ctx, p)) : plain ? plain : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
   // Mehrere kurze Nachrichten kommen einzeln an, wie im echten Chat.

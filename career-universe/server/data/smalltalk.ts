@@ -161,7 +161,7 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
   ],
   friend: [
     say("Lebst du noch?", ["Gerade so", "Reicht mir"], ["Viel los gerade", "Glaub ich. Meld dich, wenn Luft ist"]),
-    say("Ich steh im Stau und denk an früher. Weißt du noch, das Moped", ["Bitte nicht das Moped", "Es war MEIN Moped"], ["Das war deine Schuld", "Darüber reden wir noch mit siebzig"]),
+    say("Ich steh im Stau. Erzähl mir was, irgendwas", ["Hier ist auch Stau", "Dann stehen wir halt zusammen"], ["Atme und hör Musik", "Radio spielt seit zehn Minuten Werbung"]),
     say("Hab gerade unseren alten Lehrer getroffen. Er fragt, ob du immer noch zu spät kommst", ["Sag nein", "Ich lüg doch nicht"], ["Sag ja", "Schon passiert"]),
     say("Kennst du einen guten Umzugshelfer? Du hast doch Muskeln", ["Ich bin im Trainingslager", "Es ist keins"], ["Wann denn", "Hab ich schon abgesagt, wollt nur testen 😄"]),
     say("Die Jungs fragen, wann du mal wieder da bist", ["Bald, sag ihnen das", "Sag ich seit einem Jahr"], ["Wer fragt?", "Ok, ich frage"]),

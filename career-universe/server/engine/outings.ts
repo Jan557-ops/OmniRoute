@@ -3,6 +3,7 @@ import { addDays, ageAt, diffDays, fmtDate, isIsoDate, weekday } from "../../sha
 import { OUTINGS, type Outing, type PlanKind } from "../data/outings.ts";
 import { AFTER_OUTING, SILENCE, SMALLTALK, type Moment, type Talk } from "../data/smalltalk.ts";
 import { ASKTRAINING, BIGTALK, CLASH, DAYFITS, DAYFULL, HEARD, PLANTALK, UNDERSTANDING } from "../data/plan.ts";
+import { COMING, FARTALK, fitsFar, NOTTODAY, VISIT } from "../data/far.ts";
 import { destOf } from "../data/web.ts";
 import { blockedBy, type Day, dayMeant, dayText, works } from "../../shared/schedule.ts";
 import type { Row } from "../db/store.ts";
@@ -10,17 +11,21 @@ import { deliver } from "./chat.ts";
 import { type Ctx, UserError } from "./context.ts";
 import { book } from "./finance.ts";
 import { fill, money } from "./fmt.ts";
+import { abroad, farFrom, places } from "./homes.ts";
 import { crowded, dayName, dayWord, moodOf, nextFit, nextFree, planLine, schedule, skipTraining } from "./schedule.ts";
 import { fresh, isPrivate, pattern, voiceOf } from "./voices.ts";
 
 const AHEAD = 60;
 /** Mit wem man was unternehmen kann: privates Umfeld und Mitspieler alles, der Berater geht nur mit essen. Unter 18 weder Bar noch Reisen zu zweit. */
-export function outingsFor(p: Row, date: string | null, today = date): Outing[] {
+export function outingsFor(p: Row, date: string | null, today = date, home = ""): Outing[] {
   const v = voiceOf(p); if (!isPrivate(v) && v !== "mate" && v !== "agent") return [];
   const m = date && Number(date.slice(5, 7)), tag = v === "agent" ? "work" : v;
   const young = !!p.birth_date && ageAt(p.birth_date, date ?? today!) < 18;
-  return OUTINGS.filter((o) => !(young && (o.id === "bar" || (o.days && !["parent", "sibling", "family"].includes(v)))) && (v !== "agent" || (o.kind === "essen" && o.id !== "kochen")) && !o.not?.includes(tag) && (!o.only || o.only.includes(v)) && (!m || !o.months || o.months.includes(m)));
+  return OUTINGS.filter((o) => (o.id !== "heimat" || (home && isPrivate(v))) && !(young && (o.id === "bar" || (o.days && !["parent", "sibling", "family"].includes(v)))) && (v !== "agent" || (o.kind === "essen" && o.id !== "kochen")) && !o.not?.includes(tag) && (!o.only || o.only.includes(v)) && (!m || !o.months || o.months.includes(m)));
 }
+
+/** Zocken geht online, nach Hause fährst du selbst. Für alles andere muss anreisen, wer woanders wohnt. */
+export const remote = (id: string) => id === "zocken" || id === "heimat";
 
 /* ───────── Vorschlag im Text erkennen ───────── */
 const NOT = /\bkeine?n? (lust|bock|zeit|hunger)\b|gegessen|\bgestern\b|kann (heute |leider )?nicht|geht (heute |leider )?nicht|schaff.{0,12} nicht|was gibt/i;
@@ -54,9 +59,11 @@ const talks = (p: Row) => { const v = voiceOf(p); return isPrivate(v) || v === "
 /** Vorschlag für einen Tag, der schon voll ist: Die Person erinnert dich daran und nennt den nächsten passenden Tag. */
 export function dayFull(ctx: Ctx, p: Row, kind: PlanKind, text: string): { text: string; why: string; when: string } | null {
   if (kind === "trip") return null;
+  const far = kind === "zuhause" ? "" : farFrom(ctx, p);
   const date = dayMeant(text, ctx.date), days = schedule(ctx, ctx.date, 24), day = days.find((d) => d.date === date), thing = { id: "", kind }, why = blockedBy(day, thing);
   // Am Abend vor dem Spiel gehen die Leute, die dich kennen, nicht mehr mit dir aus. Essen und Couch sind in Ordnung.
-  const eve = !why && day?.kind === "final" && kind === "ausgehen"; if (!day || (!why && !eve)) return null;
+  const eve = !why && day?.kind === "final" && kind === "ausgehen"; if (!day || (!why && !eve && !(far && date === ctx.date))) return null;
+  if (far && date === ctx.date) { const n = nextFit(days, date, thing), when = n ? dayWord(ctx.date, n.date) : "wenn der Spielplan Luft hat"; return { text: tidyStart(fill(fresh(ctx, p, NOTTODAY[near(p)]!, ctx.rng("nottoday", p.id, ctx.date, text)), { home: far, when })), why: `Du wohnst in ${far} und schaffst es heute nicht mehr`, when }; }
   const next = nextFit(days, date, thing), when = next ? dayWord(ctx.date, next.date) : "wenn der Spielplan Luft hat", key = eve ? "final" : day.kind === "travel" ? "travel" : day.kind === "match" ? (day.away ? "away" : "match") : "work";
   if (day.kind === "trip") return null;
   return { text: tidyStart(fill(fresh(ctx, p, DAYFULL[near(p)]![key], ctx.rng("full", p.id, ctx.date, text)), { opp: day.opp, when })), why: why || `Morgen ist Spiel gegen ${day.opp}`, when };
@@ -97,10 +104,11 @@ export const whenText = (ctx: Ctx, date: string) => { const n = diffDays(ctx.dat
 export const outingSchema = z.object({ person_id: z.string().min(3).max(60), outing: z.string().max(30), date: z.string().refine(isIsoDate, "Ungültiges Datum"), ai_reply: z.string().max(2000).optional() });
 /** Prüft eine Auswahl, ohne etwas zu verändern. */
 export function checkOuting(ctx: Ctx, personId: string, outingId: string, date: string) {
-  const p = { ...ctx.get("person", personId, "Person"), ...ctx.relation(personId), id: personId } as Row, o = outingsFor(p, date).find((x) => x.id === outingId);
+  const p = { ...ctx.get("person", personId, "Person"), ...ctx.relation(personId), id: personId } as Row, o = outingsFor(p, date, date, abroad(ctx)).find((x) => x.id === outingId);
   if (!p.active) throw new UserError("Dieser Kontakt ist nicht mehr Teil deines Umfelds."); if (!o) throw new UserError("Das passt gerade nicht."); if (!inMood(p)) throw new UserError(`${p.name} hat im Moment keine Lust, was mit dir zu machen.`);
   if (date < ctx.date || diffDays(ctx.date, date) > AHEAD) throw new UserError(`Verabreden geht ab heute und höchstens ${AHEAD} Tage im Voraus.`);
   if (ctx.one("SELECT id FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND date=? AND status IN ('planned','done')", p.id, date)) throw new UserError(`Für den Tag seid ihr schon verabredet.`);
+  const far = remote(o.id) ? "" : farFrom(ctx, p); if (far && date === ctx.date) throw new UserError(`${p.name} wohnt in ${far} und muss erst anreisen. Ab morgen geht das.`);
   const t = awayOn(ctx, date); if (t) throw new UserError(`Da bist du in ${destOf(t.dest)?.name}.`);
   const m = (o.days ?? 1) > 1 ? free(ctx, date, o.days!) : undefined; if (m) throw new UserError(`Das geht nicht, am ${fmtDate(m.date)} spielst du gegen ${m.opponent}.`);
   const why = blockedBy(schedule(ctx, date, 1)[0], o); if (why) throw new UserError(`Das geht nicht. ${why}.`);
@@ -109,9 +117,10 @@ export function checkOuting(ctx: Ctx, personId: string, outingId: string, date: 
 }
 export function bookOuting(ctx: Ctx, i: { person_id: string; outing: string; date: string; ai_reply?: string }) {
   const { p, o } = checkOuting(ctx, i.person_id, i.outing, i.date), t = taste(ctx, p, o), pool = YES[near(p)]![t > 0 ? "love" : t < 0 ? "meh" : o.price < 30 ? "free" : "ok"];
+  const far = remote(o.id) ? "" : farFrom(ctx, p), visit = o.id === "heimat" ? places(abroad(ctx))[0]! : "";
   ctx.store.run("UPDATE message SET answered='plan', is_read=1 WHERE career_id=? AND person_id=? AND channel='chat' AND direction='in' AND answered IS NULL AND plan IS NOT NULL", ctx.id, p.id);
   const w = whenText(ctx, i.date); ctx.add("message", { channel: "chat", person_id: p.id, direction: "out", date: ctx.date, text: `${o.ask}, ${w}?`, is_read: 1 });
-  for (const text of (i.ai_reply ?? fresh(ctx, p, (o.days ?? 1) === 1 && ctx.rng("plan", p.id, i.date).chance(0.6) && suits(ctx, p, i.date).length ? suits(ctx, p, i.date) : pool, ctx.rng("yes", p.id, o.id, i.date))).split("\n").map((x) => x.trim()).filter(Boolean)) ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text, is_read: 1, ai: i.ai_reply ? 1 : 0 });
+  for (const text of (i.ai_reply ?? fresh(ctx, p, visit ? VISIT[near(p)]! : far && ctx.rng("coming", p.id, i.date).chance(0.7) ? COMING[near(p)]! : far ? pool.filter((t) => fitsFar(t)) : (o.days ?? 1) === 1 && ctx.rng("plan", p.id, i.date).chance(0.6) && suits(ctx, p, i.date).length ? suits(ctx, p, i.date) : pool, ctx.rng("yes", p.id, o.id, i.date))).replaceAll("{home}", visit).split("\n").map((x) => x.trim()).filter(Boolean)) ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text, is_read: 1, ai: i.ai_reply ? 1 : 0 });
   const a = ctx.add("appointment", { date: i.date, title: `${o.name} mit ${p.name}`, kind: "privat", detail: `${o.hint}. ${o.price ? `Kostet ${money(o.price)}, bezahlt wird am selben Tag.` : "Kostet nichts."}`, ref_type: "person", ref_id: p.id, plan: o.id });
   return i.date === ctx.date ? enjoy(ctx, a) : `${o.name} ${w} steht im Kalender.`;
 }
@@ -140,7 +149,7 @@ const ABOUT: Partial<Record<Day["kind"], number>> = { match: 1, travel: 0.8, fin
 const ON_PITCH = /schuh|\btor\b|trikot|tunnel|beine|getroffen|schwitz|pudding|einheit|zweimal|laufen|rennen/i;
 /** Texte zum Tagesplan, die diese Person seit vier Monaten nicht benutzt hat. */
 function dayTalk(ctx: Ctx, p: Row, v: string, mood: string | undefined, vars: Record<string, string | undefined>, big?: "day" | "eve"): Talk[] {
-  const l = (big ? BIGTALK[v as keyof typeof BIGTALK]?.[big] : mood && PLANTALK[v as keyof typeof PLANTALK]?.[mood as "home"]) || []; if (!l.length) return [];
+  const l = ((big ? BIGTALK[v as keyof typeof BIGTALK]?.[big] : mood && PLANTALK[v as keyof typeof PLANTALK]?.[mood as "home"]) || []).filter((t) => !vars.home || fitsFar(t, v === "partner")); if (!l.length) return [];
   const said = ctx.all("SELECT text t FROM message WHERE career_id=? AND person_id=? AND direction='in' AND date>=?", p.id, addDays(ctx.date, -120)).map((x) => x.t as string);
   return l.filter((t) => { const all = [t.t, ...t.a, ...t.b].join(" "); return !(all.match(/\{(\w+)\}/g) ?? []).some((k) => !vars[k.slice(1, -1)]) && (ctx.isPlayer || !ON_PITCH.test(all)) && !said.some((x) => pattern(t.t).test(x)); });
 }
@@ -159,10 +168,13 @@ export function dailyNear(ctx: Ctx) {
     if (went) { deliver(ctx, p, fresh(ctx, p, AFTER_OUTING[key]!, rng), { options: [{ id: "a", label: "Fand ich auch", effects: ["sympathy.p+1"], reply: v === "partner" ? "❤️" : v === "parent" ? "Bis ganz bald." : "👊" }] }); continue; }
     if (waiting >= limit) { if (waiting < limit + 2 && diffDays(l[0]!.date, ctx.date) >= 14) deliver(ctx, p, fresh(ctx, p, rush ? UNDERSTANDING[key] ?? SILENCE[key]! : SILENCE[key]!, rng), { options: [{ id: "a", label: "Sorry, war viel los", effects: ["sympathy.p+1"], reply: v === "parent" ? "Schon gut. Schön, dass du schreibst." : "Schon ok. Schön, dass du noch lebst" }] }); continue; }
     // Zuerst zählt, was heute bei dir ansteht. Nur wenn dazu alles gesagt ist oder der Tag nichts hergibt, geht es um den Alltag.
-    const grand = big && rng.chance(0.85) ? dayTalk(ctx, p, v, mood, base, big) : [];
-    const about = grand.length ? grand : rng.chance(ABOUT[today.kind] ?? 0) || (rush && rng.chance(0.2)) ? dayTalk(ctx, p, v, rush && today.kind !== "match" && rng.chance(0.35) ? "busy" : mood, base) : [];
-    const fits = about.length ? about : pool.filter((t) => (!t.when || t.when(m)) && !(t.plan && t.plan !== "trip" && blockedBy(today, { id: "", kind: t.plan })));
-    const text = fresh(ctx, p, fits.map((t) => t.t), rng), t = fits.find((x) => x.t === text)!, ask = t.plan && inMood(p) ? t.plan : undefined, say = (x: string) => fill(x, { ...base, opp: base.opp });
+    const far = farFrom(ctx, p), vars = { ...base, home: far || undefined };
+    const grand = big && rng.chance(0.85) ? dayTalk(ctx, p, v, mood, vars, big) : [];
+    const about = grand.length ? grand : rng.chance(ABOUT[today.kind] ?? 0) || (rush && rng.chance(0.2)) ? dayTalk(ctx, p, v, rush && today.kind !== "match" && rng.chance(0.35) ? "busy" : mood, vars) : [];
+    // Wer woanders wohnt, erzählt von dort und schlägt nichts vor, wofür man um die Ecke wohnen müsste.
+    const own = far ? FARTALK[v as keyof typeof FARTALK] ?? [] : [], news = own.length && rng.chance(0.4) ? own.filter((t) => !ctx.one("SELECT id FROM message WHERE career_id=? AND person_id=? AND direction='in' AND text=?", p.id, fill(t.t, { home: far }))) : [];
+    const fits = about.length ? about : news.length ? news : [...pool.filter((t) => !far || fitsFar(t, v === "partner")), ...own].filter((t) => (!t.when || t.when(m)) && !(t.plan && t.plan !== "trip" && blockedBy(today, { id: "", kind: t.plan })));
+    const text = fresh(ctx, p, fits.map((t) => t.t), rng), t = fits.find((x) => x.t === text)!, ask = t.plan && inMood(p) ? t.plan : undefined, say = (x: string) => fill(x, vars);
     const said = ctx.one("SELECT MAX(date) d FROM message WHERE career_id=? AND person_id=? AND direction='in' AND text=?", p.id, say(t.t))?.d; if (said && diffDays(said, ctx.date) < 300) continue; // Lieber still als zweimal dasselbe.
     const row = deliver(ctx, p, say(t.t), { options: [{ id: "a", label: say(t.a[0]), effects: ["sympathy.p+1"], reply: say(t.a[1]) }, { id: "b", label: say(t.b[0]), effects: ["sympathy.p+1"], reply: say(t.b[1]) }] });
     if (ask) ctx.save("message", row.id, { plan: ask });

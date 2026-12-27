@@ -1,6 +1,8 @@
 import type { Row } from "../db/store.ts";
 import type { Ctx } from "./context.ts";
 import type { Rng } from "./rng.ts";
+import { fitsFar } from "../data/far.ts";
+import { farFrom } from "./homes.ts";
 import { fill } from "./fmt.ts";
 
 /** Wer schreibt da? Bestimmt Ton, Wortschatz und worüber die Person überhaupt redet. */
@@ -85,8 +87,9 @@ export function privateAfterMatch(ctx: Ctx, p: Row, m: Row, rng: Rng) {
   const v = voiceOf(p) as keyof typeof AFTER, loss = m.gf < m.ga, own = m.goals ?? 0;
   const mood: Mood = ctx.isPlayer && m.minutes === 0 ? "bench" : loss ? "bad" : own >= 3 ? "three" : own ? "goal" : m.gf > m.ga ? "win" : "draw";
   const a = PRIVATE_ANSWERS[mood === "bad" || mood === "bench" ? "down" : "up"], by = <T>(x: Record<string, T>) => x[v] ?? x.other!;
+  const far = farFrom(ctx, p), all = AFTER[v][mood], fits = far ? all.filter((t) => fitsFar(t, v === "partner")) : all;
   const warm = fresh(ctx, p, by(a.warm), rng), call = fresh(ctx, p, by(a.call), rng);
-  return { text: fresh(ctx, p, AFTER[v][mood], rng), options: [{ id: "a", label: warm[0], effects: ["sympathy.p+3", "morale+1"], reply: warm[1] }, { id: "b", label: call[0], effects: ["sympathy.p+1"], reply: call[1] }] };
+  return { text: fresh(ctx, p, fits.length ? fits : all, rng), options: [{ id: "a", label: warm[0], effects: ["sympathy.p+3", "morale+1"], reply: warm[1] }, { id: "b", label: call[0], effects: ["sympathy.p+1"], reply: call[1] }] };
 }
 
 /* ───────── Verein, nach Spielen ───────── */
@@ -125,8 +128,8 @@ export const ADVICE: Record<"new" | "hot" | "cold" | "mid", { near: string[]; wo
 export const REPLIES: Record<string, Record<"near" | "work" | "formal", [string[], string[], string[]]>> = {
   humble: { near: [["Ok"], ["Passt schon", "Kein Ding"], ["Ach du ❤️", "Jetzt werd nicht kitschig 😄"]], work: [["Ok."], ["Gut zu hören.", "Danke dir."], ["So kenn ich dich.", "Freut mich."]], formal: [["Ich nehme das zur Kenntnis."], ["Danke, das hört man gern."], ["Danke. Das weiß ich zu schätzen."]] },
   confident: { near: [["Na dann"], ["Große Klappe 😄", "Ich erinner dich dran"], ["Glaub ich dir sogar", "Das wollt ich hören"]], work: [["Abwarten."], ["Dann zeig's.", "Gut, ich nehm dich beim Wort."], ["Daran hab ich nie gezweifelt.", "Seh ich auch so."]], formal: [["Wir werden sehen."], ["Das höre ich gern. Jetzt müssen Ergebnisse her."], ["Davon bin ich überzeugt."]] },
-  critical: { near: [["Wow. Ok."], ["Boah, komm mal runter", "Ok, du bist sauer. Hab's verstanden"], ["Na gut, vielleicht hast du recht", "Lass uns heute Abend drüber reden, nicht so"]], work: [["Nicht in dem Ton."], ["Ich versteh, dass du sauer bist. Lass uns morgen reden.", "Schlaf eine Nacht drüber."], ["Hast nicht ganz unrecht.", "Komm vorbei, dann klären wir das."]], formal: [["Diesen Ton möchte ich hier nicht."], ["Lassen Sie uns das in Ruhe besprechen."], ["Offene Worte. Kommen Sie morgen kurz vorbei."]] },
-  emotional: { near: [["Oh"], ["❤️", "Oh Mann"], ["Komm her", "Jetzt hab ich Gänsehaut, danke auch"]], work: [["Verstehe."], ["Versteh ich.", "Danke, dass du's mir sagst."], ["Das bleibt unter uns.", "Meld dich, wenn was ist. Egal wann."]], formal: [["Verstehe."], ["Danke für Ihre Offenheit."], ["Das ehrt Sie."]] },
+  critical: { near: [["Wow. Ok."], ["Boah, komm mal runter", "Ok, du bist sauer. Hab's verstanden"], ["Na gut, vielleicht hast du recht", "Lass uns später in Ruhe reden, nicht so"]], work: [["Nicht in dem Ton."], ["Ich versteh, dass du sauer bist. Lass uns morgen reden.", "Schlaf eine Nacht drüber."], ["Hast nicht ganz unrecht.", "Komm vorbei, dann klären wir das."]], formal: [["Diesen Ton möchte ich hier nicht."], ["Lassen Sie uns das in Ruhe besprechen."], ["Offene Worte. Kommen Sie morgen kurz vorbei."]] },
+  emotional: { near: [["Oh"], ["❤️", "Oh Mann"], ["Fühl dich gedrückt", "Jetzt hab ich Gänsehaut, danke auch"]], work: [["Verstehe."], ["Versteh ich.", "Danke, dass du's mir sagst."], ["Das bleibt unter uns.", "Meld dich, wenn was ist. Egal wann."]], formal: [["Verstehe."], ["Danke für Ihre Offenheit."], ["Das ehrt Sie."]] },
   evasive: { near: [["Ok?"], ["Du weichst aus 😏", "Na gut, dann halt nicht"], ["Sag's einfach, wenn du soweit bist"]], work: [["Gut."], ["Dann meld dich.", "Ok, aber nicht zu lange warten."], ["Kein Stress."]], formal: [["Gut, ich warte."], ["Melden Sie sich, wenn Sie so weit sind."], ["Nehmen Sie sich die Zeit."]] },
   neutral: { near: [["Ok"], ["Alles klar", "Ok 👍", "Passt"], ["Jo", "Mach das", "Ok, bis später"]], work: [["Ok."], ["Alles klar.", "Passt."], ["Alles klar, bis morgen.", "Gut."]], formal: [["In Ordnung."], ["Gut, danke für die Rückmeldung."], ["Alles klar, danke Ihnen."]] },
 };

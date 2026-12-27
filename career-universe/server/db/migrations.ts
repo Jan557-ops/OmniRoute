@@ -193,4 +193,11 @@ CREATE INDEX ix_moment ON moment(career_id, status, date);
 CREATE TABLE jersey(${own}, match_id ${ref("match")}, kind TEXT NOT NULL, who TEXT, number INTEGER, price INTEGER NOT NULL, bought TEXT NOT NULL, date TEXT NOT NULL);
 `,
   },
+  {
+    version: 12,
+    name: "wohnorte",
+    sql: `
+ALTER TABLE person ADD COLUMN home TEXT;
+`,
+  },
 ];

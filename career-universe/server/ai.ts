@@ -8,6 +8,7 @@ import { Ctx, UserError } from "./engine/context.ts";
 import { opponentReport, staffAdvice, weaknesses } from "./engine/coach.ts";
 import { money } from "./engine/fmt.ts";
 import { chatTurn, tidy } from "./chat-voice.ts";
+import { abroad } from "./engine/homes.ts";
 import { careerContext, roleContext, STORY_FORMAT } from "./context-export.ts";
 import { FIELDS, IMPORT_KINDS, IMPORT_LABEL, previewImport, type ImportKind } from "./import.ts";
 import { templateSchema } from "./story/schema.ts";
@@ -57,7 +58,7 @@ export async function chatReply(store: Store, careerId: string, personId: string
   const a = adapter(store);
   if (!a) return undefined;
   const c = new Ctx(store, careerId), p = c.get("person", personId, "Person"), role = p.role === "staff" ? (p.staff_role === "director" ? "director" : "assistant") : (ROLE_OF[p.role] ?? "teammate");
-  const kind = note ? null : planIn(text), can = kind && outingsFor(p, c.date).some((o) => o.kind === kind);
+  const kind = note ? null : planIn(text), can = kind && outingsFor(p, c.date, c.date, abroad(c)).some((o) => o.kind === kind);
   const full = can && inMood(c.relation(p.id)) ? dayFull(c, p, kind, text) : null;
   if (full) note = `Dein Gegenüber schlägt vor, etwas zusammen zu machen, aber an dem Tag geht es nicht: ${full.why}. Du weißt das aus dem Terminplan. Sag es kurz und in deiner Art und schlag stattdessen „${full.when}“ vor. Nenn keinen Ort, keine Uhrzeit und keinen Preis.`;
   else if (can) note = inMood(c.relation(p.id)) ? `Dein Gegenüber schlägt vor, etwas zusammen zu machen (${PLAN_LABEL[kind]}). Du hast Lust und sagst ja. Den Ort sucht dein Gegenüber gleich selbst aus einer Liste aus, also nenn keinen Ort, keine Uhrzeit und keinen Preis.` : "Dein Gegenüber will etwas mit dir unternehmen. Dir ist gerade nicht danach, du sagst ab.";

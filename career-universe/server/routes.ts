@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { Row, Store } from "./db/store.ts";
 import { createCheckpoint, dumpCareer, importDump, restoreCheckpoint, rewindTo, type Dump } from "./db/history.ts";
-import { checkOuting, outingSchema, whenText } from "./engine/outings.ts";
+import { farFrom } from "./engine/homes.ts";
+import { checkOuting, outingSchema, remote, whenText } from "./engine/outings.ts";
 import { aiConfigSchema, aiState, ask, chatReply, proposeStories, readPhotos } from "./ai.ts";
 import { bookMarkdown, bookPdf, type PdfKit } from "./book.ts";
 import { execute } from "./commands.ts";
@@ -62,7 +63,7 @@ export const routes: [string, RegExp, (r: Request) => unknown][] = [
   ["POST", /^\/careers\/([\w-]+)\/ai\/chat$/, async ({ store, body, m }) => { const i = z.object({ person_id: z.string(), text: z.string().trim().min(1).max(1000) }).parse(body); const r = await chatReply(store, m[1]!, i.person_id, i.text); return execute(store, m[1]!, "chat.free", { ...i, ai_reply: r?.text, ai_plan: r?.plan }); }],
   ["POST", /^\/careers\/([\w-]+)\/ai\/outing$/, async ({ store, body, m }) => {
     const i = outingSchema.parse(body), c = new Ctx(store, m[1]!), { o } = checkOuting(c, i.person_id, i.outing, i.date), w = whenText(c, i.date);
-    const r = await chatReply(store, m[1]!, i.person_id, `${o.ask}, ${w}?`, `Ihr macht gerade fest aus: ${o.name}, ${w}. Du bist dabei. Sag nur kurz etwas dazu, ohne Uhrzeit und Preis, und schlag nichts anderes vor.`);
+    const r = await chatReply(store, m[1]!, i.person_id, `${o.ask}, ${w}?`, `Ihr macht gerade fest aus: ${o.name}, ${w}. Du bist dabei. Sag nur kurz etwas dazu, ohne Uhrzeit und Preis, und schlag nichts anderes vor.${remote(o.id) ? (o.id === "heimat" ? " Du bekommst also Besuch, dein Gegenüber kommt in die Heimat." : "") : farFrom(c, c.get("person", i.person_id)) ? " Du reist dafür an." : ""}`);
     return execute(store, m[1]!, "chat.outing", { ...i, ai_reply: r?.text });
   }],
   ["POST", /^\/careers\/([\w-]+)\/ai\/stories$/, async ({ store, body, m }) => proposeStories(store, m[1]!, z.object({ wish: z.string().max(600).default("") }).parse(body).wish)],

@@ -31,6 +31,7 @@ export const OUTINGS: Outing[] = [
   { id: "sneaker", kind: "shoppen", name: "Sneaker-Laden", hint: "Ein Paar für jeden", price: 380, joy: 4, not: ["parent"], ask: "Sneaker kaufen" },
   { id: "boutique", kind: "shoppen", name: "Große Shoppingtour", hint: "Tüten tragen inklusive", price: 1900, joy: 5, ask: "Eine richtige Shoppingtour" },
   { id: "ausflug", kind: "trip", name: "Tagesausflug an den See", hint: "Auto voll, Handy leise", price: 85, joy: 4, ask: "Tagesausflug an den See" },
+  { id: "heimat", kind: "trip", name: "Besuch in der Heimat", hint: "Zwei Tage nach Hause, alle sehen", price: 380, joy: 6, days: 2, ask: "Ich komm mal wieder nach Hause" },
   { id: "wellness", kind: "trip", name: "Wellnesshotel", hint: "Eine Nacht mit Frühstück", price: 540, joy: 5, days: 2, ask: "Eine Nacht ins Wellnesshotel" },
   { id: "stadt", kind: "trip", name: "Wochenende in Rom", hint: "Flug, Hotel und viel Pasta", price: 1450, joy: 6, days: 3, ask: "Ein Wochenende in Rom" },
   { id: "ski", kind: "trip", name: "Hütte in den Bergen", hint: "Schnee, Kamin, Käse", price: 1700, joy: 6, days: 3, months: winter, ask: "Ein paar Tage Hütte in den Bergen" },

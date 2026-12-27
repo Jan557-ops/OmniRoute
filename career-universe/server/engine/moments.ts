@@ -7,6 +7,7 @@ import { clamp, type Ctx, type Source, UserError } from "./context.ts";
 import { applyEffects, describeEffect } from "./effects.ts";
 import { book } from "./finance.ts";
 import { fill, money } from "./fmt.ts";
+import { farFrom } from "./homes.ts";
 import { hasJersey, jerseyPrice, takeJersey } from "./jerseys.ts";
 import { fanPost } from "./media.ts";
 import { schedule } from "./schedule.ts";
@@ -17,7 +18,8 @@ import { voiceOf } from "./voices.ts";
 const REST = 75, KEEP = 400;
 const byId = new Map(MOMENTS.map((m) => [m.id, m]));
 const share = (ctx: Ctx) => clamp((ctx.cfg.momentsPerWeek / 7) * ctx.frequency, 0, 0.9);
-function castFor(ctx: Ctx, m: Moment): Row[] {
+const castFor = (ctx: Ctx, m: Moment): Row[] => cast(ctx, m).filter((p) => !m.near || !farFrom(ctx, p));
+function cast(ctx: Ctx, m: Moment): Row[] {
   if (!m.who) return [];
   return m.who === "partner" ? ctx.people("family", "friend").filter((p) => voiceOf(p) === "partner") : m.who === "family" || m.who === "friend" ? ctx.people(m.who).filter((p) => voiceOf(p) !== "partner") : ctx.people(m.who);
 }

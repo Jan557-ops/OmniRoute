@@ -85,6 +85,16 @@ async function webFlow() {
   await p.go("smartphone?app=social"); await p.getByRole("button", { name: /Alle \d+ Kommentare ansehen/ }).first().waitFor(); await shot("social"); const n0 = await p.getByRole("button", { name: / antworten$/ }).count(); await p.getByRole("button", { name: /Alle \d+ Kommentare ansehen/ }).first().click(); ok(await p.getByRole("button", { name: / antworten$/ }).count() > n0, "weitere Kommentare klappen auf"); await p.getByRole("radio", { name: "Stars" }).click(); await p.locator('[aria-label="Verifiziert"]').first().waitFor(); await p.getByRole("button", { name: /Alle \d+ Kommentare ansehen/ }).first().click(); await shot("stars");
   await p.getByRole("button", { name: / antworten$/ }).first().click(); await p.fld("Kommentar").fill("Grüße zurück!"); await p.btn("Senden").click(); await p.getByText(/^@.+Grüße zurück!/).first().waitFor(); await shot("antwort"); await p.stored(); await p.context().close();
 }
+/** Heimat und Notizen eintragen: Die Leute im Chat wissen es, und niemand von weit her kommt noch heute vorbei. */
+async function homeFlow() {
+  const acc = new Account(), p = await open(acc, { width: 412, height: 860 }, "Heimat"); await calm(p); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "player.json")); await p.locator("#inhalt").waitFor(); await closeAll(p); const shot = async (n) => { if (process.env.CU_SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: join(process.env.CU_SHOTS, `heim-${n}.png`) }); } };
+  await p.go("einstellungen?t=person"); await p.fld("Aufgewachsen in").fill("Musterhude und Beispielstadt"); await p.fld("Was sie noch wissen sollen").fill("Niemand von uns hat ein Motorrad."); const panel = p.locator("section").filter({ hasText: "Das wissen deine Leute" }).last(); await panel.scrollIntoViewIfNeeded(); await shot("einstellungen"); await panel.getByRole("button", { name: "Speichern" }).click(); await p.toast("Wissen ab jetzt alle.");
+  await p.go("beziehungen"); await p.locator("#inhalt li button").filter({ hasText: /Toni Beispiel/ }).first().click(); await p.btn("Bearbeiten").click(); await p.locator(DLG).getByLabel("Wohnt in").fill("Neudorf"); await shot("person"); await p.locator(DLG).getByRole("button", { name: "Speichern" }).click(); await p.getByText(/wohnt in Neudorf/).first().waitFor();
+  acc.answer = () => '{"messages":["heute wird eng. morgen?"]}'; await p.go("smartphone"); await p.locator("#inhalt button").filter({ hasText: /Toni Beispiel/ }).first().click(); await p.fld("Nachricht").fill("lass was essen gehen"); await p.locator("form button[type=submit]").click();
+  const plan = p.getByRole("region", { name: "Was unternehmen" }); await plan.waitFor(); const text = JSON.stringify(acc.asked.at(-1)); ok(/groß geworden/.test(text) && /Niemand von uns hat ein Motorrad/.test(text) && /wohnst in Neudorf/.test(text), "Claude bekommt Heimat, Wohnort und Notiz"); ok(/wohnt in Neudorf und kommt dafür zu dir/.test(await plan.innerText()), "Auswahl sagt, wer anreist"); await shot("planen");
+  await plan.getByLabel("Wann").selectOption({ index: 0 }); ok(/Muss erst anreisen/.test(await plan.innerText()), "heute geht nur online"); await plan.getByRole("radio", { name: "Wegfahren" }).click(); await plan.getByRole("radio", { name: /Besuch in der Heimat/ }).click(); await shot("besuch");
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "passt aufs Handy"); await p.stored(); await p.context().close();
+}
 /** Spieltag mit Runde, Fenster für Wichtiges, Trikottausch gegen Geld, Finale und Vitrine. */
 async function eventFlow() {
   const p = await open(null, { width: 412, height: 860 }, "Ereignisse"); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "player.json")); await p.locator("#inhalt").waitFor(); await closeAll(p);
@@ -128,7 +138,7 @@ async function crawl(mode, pages, n) {
   }
   await p.context().close();
 }
-const jobs = []; const flows = { handy: playerFlow, trainer: coachFlow, internet: webFlow, ereignisse: eventFlow }; for (const [n, f] of Object.entries(flows)) if (!only || only === "ablauf" || only === n) jobs.push(f());
+const jobs = []; const flows = { handy: playerFlow, trainer: coachFlow, internet: webFlow, ereignisse: eventFlow, heimat: homeFlow }; for (const [n, f] of Object.entries(flows)) if (!only || only === "ablauf" || only === n) jobs.push(f());
 for (const m of ["player", "coach"]) if (!only || only === "klicks" || only === `klicks-${m}`) { const l = PAGES[m]; for (let i = 0; i < 3; i++) jobs.push(crawl(m, l.filter((_x, j) => j % 3 === i), i)); }
 for (const j of jobs) j.catch(() => {});
 for (const r of await Promise.allSettled(jobs)) if (r.status === "rejected") errors.push(String(r.reason?.stack ?? r.reason).slice(0, 700));

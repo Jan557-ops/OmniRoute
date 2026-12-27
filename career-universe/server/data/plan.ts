@@ -139,7 +139,7 @@ export const LATE_FIXTURE: Record<string, Partial<Record<"today" | "home" | "awa
     home: [s("Morgen ist {opp}? Dann früh ins Bett heute, keine Diskussion", ["Jawohl", "Gut erzogen"], ["Halb elf?", "Zehn"]), s("Seh gerade, morgen ist Spiel. Brauchst du noch was oder soll ich dich einfach in Ruhe lassen", ["Einfach da sein reicht", "Kann ich"], ["Nudeln wären gut", "Hab ich mir gedacht"])],
   },
   parent: { today: [s("Heute spielst du? Das hat mir niemand gesagt! Ich mach gleich den Fernseher an.", ["Hab’s dir gerade gesagt", "Fünf Minuten vorher zählt nicht."], ["Viel Spaß beim Schauen", "Daumen sind gedrückt."])], away: [s("Morgen schon bei {opp}? Dann bist du ja heute unterwegs. Pass auf dich auf.", ["Mach ich", "Und schreib, wenn du da bist."], ["Ist nicht weit", "Trotzdem."])], home: [s("Morgen gegen {opp}, lese ich gerade. Dann ruf ich heute nicht mehr an.", ["Kannst du ruhig", "Nein nein, ruh dich aus."], ["Danke dir", "Schlaf gut."])] },
-  near: { today: [s("bro heute ist {opp}?? sag das doch", ["sag ich doch grade", "ok bin auf der couch, los"], ["hab’s selbst fast verpeilt", "stark. profi"])], away: [s("ihr müsst morgen zu {opp}? dachte du bist da", ["leider nein", "dann halt danach"], ["bin schon am packen", "nimm snacks mit"])], home: [s("ach morgen ist {opp}. gut zu wissen, dann lass ich dich heute", ["ehrenmann", "weiß ich"], ["danach zocken", "deal"])] },
+  near: { today: [s("bro heute ist {opp}?? sag das doch", ["sag ich doch grade", "ok bin auf der couch, los"], ["hab’s selbst fast verpeilt", "stark. profi"])], away: [s("ihr müsst morgen zu {opp}? hab ich gar nicht mitbekommen", ["ich auch erst eben", "na dann gute reise"], ["bin schon am packen", "nimm snacks mit"])], home: [s("ach morgen ist {opp}. gut zu wissen, dann lass ich dich heute", ["ehrenmann", "weiß ich"], ["danach zocken", "deal"])] },
   coach: {
     today: [s("Heute gegen {opp}. Treffpunkt wie immer, Handy aus.", ["Bin da", "Gut."], ["Spiel ich?", "Siehst du auf der Tafel."]), s("Spieltag. {opp} läuft hoch an, erster Kontakt muss sitzen.", ["Verstanden", "Dann zeig’s."], ["Alles klar, Trainer", "Bis gleich."])],
     away: [s("Morgen {opp}. Abfahrt heute nach dem Training, pünktlich.", ["Bin pünktlich", "Bus wartet nicht."], ["Alles gepackt", "Sehr gut."]), s("Bus zu {opp} geht heute Mittag. Wer zu spät kommt, fährt Zug.", ["Ich sitz vorne", "Hinten ist eh laut."], ["Bin schon da", "Glaub ich erst, wenn ich dich seh."])],
@@ -163,14 +163,14 @@ export const FINALE: Record<"won" | "lost", Record<"partner" | "parent" | "near"
   won: {
     partner: [s("ICH HEUL. Hier heulen alle. Ihr habt das wirklich geholt 😭❤️", ["Komm runter zu mir", "Bin schon über die Absperrung"], ["Ich kann’s nicht glauben", "Ich hab’s dir gesagt. Ich hab’s allen gesagt"]), s("Du mit dem Ding in der Hand. Ich hab 200 Fotos und auf keinem sieht man was, weil ich so gezittert hab", ["Behalt alle", "Natürlich"], ["Wo bist du??", "Da wo es am lautesten ist"])],
     parent: [s("Mein Kind hat einen Pokal gewonnen. Ich sag das jetzt einfach jedem.", ["Sag’s jedem ❤️", "Der Postbote weiß es schon."], ["Ohne euch wär ich nicht hier", "Jetzt weine ich schon wieder."])],
-    near: [s("IHR HABT DAS DING. ich schrei seit zehn minuten, nachbar klopft", ["Schrei weiter", "MACH ICH"], ["Bringst du morgen Brötchen?", "ich bring ALLES"])],
+    near: [s("IHR HABT DAS DING. ich schrei seit zehn minuten, nachbar klopft", ["Schrei weiter", "MACH ICH"], ["Hast du alles gesehen?", "dreimal. in zeitlupe"])],
     mate: [s("Wo ist der Pokal, ich hatte ihn doch gerade noch", ["Der steht unter der Dusche", "Gut. Da ist er sicher"], ["Du hast ihn im Arm", "Ah. Stimmt"])],
     coach: [s("Das nimmt euch keiner mehr. Heute sag ich nichts zum Schlafengehen.", ["Danke, Trainer", "Dank dir selbst. Morgen dann."], ["Haben Sie geweint?", "Nein. Regen."])],
   },
   lost: {
     partner: [s("Ich steh am Ausgang. Lass dir Zeit, ich geh nicht weg ❤️", ["Bin gleich da", "Ok"], ["Brauch noch kurz", "So lang du willst"])],
     parent: [s("Ach, mein Schatz. Wir sind trotzdem so stolz. Ruf an oder ruf nicht an, wie du magst.", ["Morgen, ja?", "Morgen."], ["Danke", "Immer."])],
-    near: [s("sag nix. ich komm morgen vorbei und wir reden über alles außer fußball", ["Bitte ja", "bring pizza mit"], ["Gib mir zwei Tage", "ok. dann übermorgen"])],
+    near: [s("sag nix. ich ruf morgen an und wir reden über alles außer fußball", ["Bitte ja", "dann hol dir pizza und geh ran"], ["Gib mir zwei Tage", "ok. dann übermorgen"])],
     mate: [s("Sitz immer noch in der Kabine. Ein Finale verlieren ist das Dümmste, was es gibt", ["Wir stehen da wieder", "Ja. Nächstes Jahr"], ["Bleib nicht so lang", "Fünf Minuten noch"])],
     coach: [s("Tut weh, soll es auch. In ein paar Tagen reden wir. Kopf hoch.", ["Wir kommen wieder", "Das will ich hören. Nicht heute."], ["War mehr drin", "War es. Schlaf jetzt."])],
   },

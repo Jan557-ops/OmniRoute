@@ -38,6 +38,7 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - Wappen, Pokale und Trikots sind selbst gezeichnete Platzhalter in Vereinsfarben, keine Nachbildungen.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
 - Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
+- **Heimat und Wohnorte:** Unter Einstellungen, Profil & Umfeld steht, wo du aufgewachsen bist und was dein Umfeld sonst wissen soll. Familie und Freunde wohnen ohne eigene Angabe dort, bei mehreren Orten hat jede Person einen festen davon; Partnerin oder Partner lebt ohne Angabe bei dir. Ob jemand in der Nähe wohnt, wird am Vereinsnamen erkannt. Wer weiter weg wohnt, schlägt nichts Spontanes vor und kommt frühestens am nächsten Tag.
 
 ## Entwicklung
 
