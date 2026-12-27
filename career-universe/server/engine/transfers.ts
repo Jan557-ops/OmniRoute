@@ -67,7 +67,7 @@ export function weeklyTransfers(ctx: Ctx) {
       ctx.note("transfer", `${t.name}: ${STAGES[stage]!.label}`, "transfers");
       if (canRumor() && rng.chance(0.5)) rumor(ctx, t.name, stage === "concrete", { type: "interest", id: t.id });
       const agent = activeAgent(ctx);
-      if (agent && stage === "concrete") deliver(ctx, agent, `Kurzes Update: ${t.name} meint es ernst. ${s.reasons.slice(0, 2).join(", ") || "Sie haben dich länger beobachtet"}. Ein Angebot liegt noch nicht vor.`, { options: [{ id: "a", label: "Halte mich auf dem Laufenden.", effects: ["trust.p+1"], reply: "Mache ich, du hörst als Erster von mir." }, { id: "b", label: "Kein Interesse an einem Wechsel.", effects: ["trust.p+1", `flag.not_interested_${t.short.replace(/\W/g, "")}=1`], reply: "Verstanden, ich gebe das so weiter." }] });
+      if (agent && stage === "concrete") deliver(ctx, agent, `${t.name} meint es ernst. ${s.reasons.slice(0, 2).join(", ") || "Die schauen schon länger bei dir zu"}. Angebot gibt es noch keins.`, { options: [{ id: "a", label: "Ok, halt mich auf dem Laufenden", effects: ["trust.p+1"], reply: "Klar." }, { id: "b", label: "Kein Interesse, ich bleib", effects: ["trust.p+1", `flag.not_interested_${t.short.replace(/\W/g, "")}=1`], reply: "Ok, sag ich denen." }] });
     }
     if (stage === "concrete" && win.open && !ctx.flag(`not_interested_${t.short.replace(/\W/g, "")}`)) {
       const inWindow = ctx.all("SELECT date FROM transfer_offer WHERE career_id=? AND origin='simulated' AND kind IN ('transfer','loan','coach_job')").filter((o) => transferWindow(o.date).key === win.key).length;
@@ -313,7 +313,7 @@ export function dailyContracts(ctx: Ctx) {
     if (d === 365 || d === 180 || d === 60) {
       ctx.task("Vertragsverlängerung prüfen", { detail: `Dein Vertrag endet am ${fmtDate(c.end_date)}.`, due: c.end_date, link: "transfers", dedupe: "contract-expiry" });
       const a = activeAgent(ctx);
-      if (a) deliver(ctx, a, `Dein Vertrag läuft am ${fmtDate(c.end_date)} aus. Wie willst du damit umgehen?`, { options: [{ id: "renew", label: "Ich möchte verlängern.", effects: ["trust.p+1", "flag.renewal_wish=1"], reply: "Dann stoß die Gespräche im Transferzentrum an, ich begleite dich." }, { id: "wait", label: "Wir warten auf Angebote.", effects: ["trust.p+1"], reply: "Mutig. Ich höre mich um." }] });
+      if (a) deliver(ctx, a, `Dein Vertrag läuft am ${fmtDate(c.end_date)} aus. Was machen wir?`, { options: [{ id: "renew", label: "Ich will verlängern", effects: ["trust.p+1", "flag.renewal_wish=1"], reply: "Gut. Stoß es im Transferzentrum an, ich bin dabei." }, { id: "wait", label: "Erstmal abwarten", effects: ["trust.p+1"], reply: "Mutig. Ich hör mich um." }] });
     }
   }
 }

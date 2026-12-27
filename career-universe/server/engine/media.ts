@@ -1,6 +1,7 @@
 import type { Row } from "../db/store.ts";
 import type { InfoClass } from "../../shared/constants.ts";
 import { diffDays } from "../../shared/dates.ts";
+import { fresh } from "./voices.ts";
 import { FAN_HANDLES, OUTLETS } from "../data/names.ts";
 import { clamp, Ctx, type Source } from "./context.ts";
 import { fill } from "./fmt.ts";
@@ -66,18 +67,18 @@ export function matchSocial(ctx: Ctx, m: Row, club: string) {
   const win = m.gf > m.ga, loss = m.gf < m.ga;
   const pool: string[] = [];
   if (ctx.isPlayer && m.minutes) {
-    if (m.goals >= 2) pool.push("{last} war heute nicht zu halten. Einfach nur genießen.", "Mehrfachtorschütze {last}. Rahmt das Trikot ein.");
-    else if (m.goals) pool.push("{last} trifft, wenn es darauf ankommt!", "Tor {last}. Mehr muss ich nicht sagen.");
-    if (m.rating >= 8) pool.push("Beste Leistung auf dem Platz: {last}.", "Wer {last} heute kritisiert, hat ein anderes Spiel gesehen.");
+    if (m.goals >= 2) pool.push("{last} war heute nicht zu halten. Einfach nur genießen.", "Mehrfachtorschütze {last}. Rahmt das Trikot ein.", "{last} schon wieder. Mir gehen die Worte aus.", "Kann bitte jemand {last} zudecken, dem ist heute heiß.", "Mein Sohn will jetzt ein {last}-Trikot. Danke auch, teuer.", "{opp} träumt heute Nacht von {last}.");
+    else if (m.goals) pool.push("{last} trifft, wenn es darauf ankommt!", "Tor {last}. Mehr muss ich nicht sagen.", "Und wer war’s? {last}. Natürlich.", "Hab {last} vor dem Anpfiff getippt. Screenshot auf Anfrage.", "Typisches {last}-Tor.");
+    if (m.rating >= 8) pool.push("Beste Leistung auf dem Platz: {last}.", "Wer {last} heute kritisiert, hat ein anderes Spiel gesehen.", "{last} war heute überall.", "Was {last} heute für Wege gegangen ist, sieht im Fernsehen keiner.", "Ohne {last} geht das heute anders aus.");
     if (m.rating != null && m.rating < 6) pool.push("Von {last} muss mehr kommen.", "Heute nichts zu sehen von {last}. Kopf hoch, nächstes Spiel.");
     if (m.red) pool.push("Diese Rote Karte war so unnötig, {last} …");
   }
-  if (win) pool.push("{s} gegen {opp}! Genau so.", "Sieg ist Sieg. Weiter geht’s.", "Kurve heiser, alles richtig gemacht.");
-  if (loss) pool.push("{s} gegen {opp}. Das tut weh.", "So kann man nicht auftreten. {club}, wacht auf.");
+  if (win) pool.push("{s} gegen {opp}! Genau so.", "Sieg ist Sieg. Weiter geht’s.", "Kurve heiser, alles richtig gemacht.", "{s}. Heimweg wird schön heute.", "Drei Punkte und das Bier war kalt. Mehr will ich nicht.", "War nicht hübsch, ist mir aber völlig egal.", "{opp} hatte heute nichts zu melden.", "Meine Nerven. Aber gewonnen.", "Wer hat eigentlich behauptet, {opp} wird schwer?", "Montag im Büro wird gut.", "Schlaf jetzt auf jeden Fall besser.", "{s}, nehm ich.");
+  if (loss) pool.push("{s} gegen {opp}. Das tut weh.", "So kann man nicht auftreten. {club}, wacht auf.", "Vier Stunden Fahrt für das.", "Redet mich heute bitte keiner an.", "{opp} hat’s einfach mehr gewollt.", "Hab nach 70 Minuten abgeschaltet.", "Nächste Woche bin ich trotzdem wieder da. Leider.");
   if (!win && !loss) pool.push("{s} gegen {opp}. Zu wenig oder ein Punkt gewonnen? Diskutiert.");
   if (m.derby && win) pool.push("DERBYSIEGER! Diese Stadt schläft heute nicht.");
   if (!ctx.isPlayer) pool.push(win ? "Der Matchplan von {last} hat heute gesessen." : "Die Aufstellung von {last} verstehe, wer will.");
-  for (const t of rng.sample(pool, m.derby || m.goals >= 2 ? 3 : 2)) fanPost(ctx, fill(t, v), "fan", rng, src);
+  for (let i = m.derby || m.goals >= 2 ? 3 : 2; i-- > 0 && pool.length; ) { const t = fresh(ctx, "fans", pool, rng); pool.splice(pool.indexOf(t), 1); fanPost(ctx, fill(t, v), "fan", rng, src); }
 }
 
 export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string) {
@@ -97,12 +98,13 @@ export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string) 
     ctx.adjust("followers", Math.round(s.followers * 0.0012 * rng.range(0.4, 1.6) * ctx.cfg.followerGrowth), "Reichweite eigener Beitrag", src);
   }
   const replies: Record<string, string[]> = {
-    humble: ["Genau diese Einstellung lieben wir.", "Bodenständig wie immer.", "Vorbild!"], confident: ["Große Worte. Jetzt liefern!", "So will ich das hören.", "Übermut tut selten gut …"],
-    critical: ["Endlich sagt’s mal einer.", "Interna gehören nicht hierher.", "Da brodelt es wohl."], emotional: ["Gänsehaut.", "Danke für die ehrlichen Worte.", "Kopf hoch, wir stehen hinter dir."],
-    evasive: ["Und was heißt das jetzt?"], neutral: ["Immer weiter!", "Stark.", "Wann gibt’s das Trikot zu gewinnen?"],
+    humble: ["Genau diese Einstellung lieben wir.", "Bodenständig wie immer.", "Vorbild!", "Bleib so.", "Deswegen mag man dich."], confident: ["Große Worte. Jetzt liefern!", "So will ich das hören.", "Übermut tut selten gut …", "Screenshot ist gemacht.", "Mutig 😂"],
+    critical: ["Endlich sagt’s mal einer.", "Interna gehören nicht hierher.", "Da brodelt es wohl.", "Oha.", "Popcorn steht bereit."], emotional: ["Gänsehaut.", "Danke für die ehrlichen Worte.", "Kopf hoch, wir stehen hinter dir.", "Kurz geschluckt.", "❤️"],
+    evasive: ["Und was heißt das jetzt?", "Häh?", "Klartext bitte 😅"], neutral: ["Immer weiter!", "Stark.", "Wann gibt’s das Trikot zu gewinnen?", "Grüße aus Block C.", "Unterschreibst du mir am Samstag was?", "Läuft."],
   };
-  const pool = dealId ? ["Wie viel haben sie dir dafür gezahlt?", "Hab ich schon bestellt.", "Werbung, aber wenigstens gut gemacht."] : replies[tone]!;
-  for (const t of rng.sample(pool, rng.int(1, 3))) ctx.store.update("social_post", fanPost(ctx, t, "comment", rng, src).id, { parent_id: post.id, likes: rng.int(0, 60) });
+  const pool = dealId ? ["Wie viel haben sie dir dafür gezahlt?", "Hab ich schon bestellt.", "Werbung, aber wenigstens gut gemacht.", "Rabattcode?", "Und nächste Woche dann Zahnpasta 😂"] : replies[tone]!;
+  const left = [...pool];
+  for (let i = rng.int(1, 3); i-- > 0; ) { const t = fresh(ctx, "fans", left, rng); left.splice(left.indexOf(t), 1); ctx.store.update("social_post", fanPost(ctx, t, "comment", rng, src).id, { parent_id: post.id, likes: rng.int(0, 60) }); }
   return post;
 }
 export const handleOf = (name: string) => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -119,4 +121,3 @@ export function analyzeTone(text: string): string {
   const scored = TONES.map(([t, r]) => [t, (text.match(new RegExp(r.source, "gi")) ?? []).length] as const).filter((x) => x[1] > 0);
   return scored.sort((a, b) => b[1] - a[1])[0]?.[0] ?? "neutral";
 }
-export const seasonsKnown = (ctx: Ctx, p: Row) => Math.floor(diffDays(p.met_date, ctx.date) / 365);

@@ -1,3 +1,4 @@
+import { fresh } from "./voices.ts";
 import type { Row } from "../db/store.ts";
 import { fmtDate } from "../../shared/dates.ts";
 import { Ctx, UserError, type Source } from "./context.ts";
@@ -5,6 +6,14 @@ import { applyEffects } from "./effects.ts";
 import { fill } from "./fmt.ts";
 import { formOf } from "./market.ts";
 import { analyzeTone, publish } from "./media.ts";
+const REACTIONS: Record<string, string[]> = {
+  humble: ["Die Runde nickt anerkennend.", "Ein paar Reporter lächeln.", "„Sympathisch“, murmelt jemand in der zweiten Reihe.", "Der Pressesprecher sieht zufrieden aus.", "Kurzes Nicken, nächste Frage."],
+  confident: ["Die Kameras klicken – das wird eine Schlagzeile.", "Jemand pfeift leise durch die Zähne.", "Ein paar Handys gehen hoch.", "Ein Reporter grinst: „Das nehmen wir.“"],
+  critical: ["Kurze Stille im Raum. Mehrere Stifte bewegen sich.", "Der Pressesprecher räuspert sich.", "Alle tippen gleichzeitig los."],
+  evasive: ["Ein leises Raunen, die nächste Frage kommt prompt.", "Der Reporter hakt nicht nach. Noch nicht.", "Jemand verdreht die Augen."],
+  emotional: ["Für einen Moment ist es ganz ruhig.", "Keiner fragt sofort weiter.", "Selbst der Kameramann schaut hoch."],
+  neutral: ["Die Antwort wird notiert.", "Ein Reporter schaut schon auf den nächsten Zettel.", "Gut, weiter."],
+};
 
 type Opt = [tone: string, text: string, effects: string[]];
 type Q = { kinds: string[]; mode?: "player" | "coach"; when?: (f: Row) => boolean; q: string; o: Opt[] };
@@ -102,7 +111,7 @@ export function answerQuestion(ctx: Ctx, questionId: string, a: { option?: numbe
     const add = Number(effects.find((e) => e.startsWith("flag.job_score="))?.split("=")[1] ?? 1);
     ctx.save("interview", iv.id, { score: (iv.score ?? 0) + add });
   } else applyEffects(ctx, effects, { cast, reason: `Interview „${iv.title}“: ${text}`, src });
-  const reaction = { humble: "Die Runde nickt anerkennend.", confident: "Die Kameras klicken – das wird eine Schlagzeile.", critical: "Kurze Stille im Raum. Mehrere Stifte bewegen sich.", evasive: "Ein leises Raunen, die nächste Frage kommt prompt.", emotional: "Für einen Moment ist es ganz ruhig.", neutral: "Die Antwort wird notiert." }[tone] ?? "Die Antwort wird notiert.";
+  const reaction = fresh(ctx, "press", REACTIONS[tone] ?? REACTIONS.neutral!, ctx.rng("reaction", q.id));
   ctx.save("interview_question", q.id, { answer: text, tone, reaction });
   const c = cast.coach;
   if (tone === "critical" && c && iv.kind !== "job" && effects.some((e) => /trust\.coach-/.test(e))) ctx.remember(c, "hat mich öffentlich in einem Interview kritisiert", -2, src);

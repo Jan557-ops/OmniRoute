@@ -153,7 +153,7 @@ export function dailyStory(ctx: Ctx) {
     }
   }
   for (const e of ctx.all("SELECT id,title,cast_json FROM event_instance WHERE career_id=? AND status='open' AND due<?", ctx.date)) {
-    ctx.save("event_instance", e.id, { status: "expired", outcome: "Du hast nicht reagiert. Die Situation hat sich ohne dich weiterentwickelt.", resolved: ctx.date });
+    ctx.save("event_instance", e.id, { status: "expired", outcome: ctx.rng("expired", e.id).pick(["Du hast dich nicht gemeldet. Irgendwann hat keiner mehr gefragt.", "Du hast es liegen lassen, die anderen haben es ohne dich geregelt.", "Keine Antwort ist auch eine. So wurde es jedenfalls verstanden.", "Das Thema hat sich ohne dich erledigt."]), resolved: ctx.date });
     ctx.closeTasks(`event:${e.id}`);
     const first = Object.keys(e.cast).find((k) => !["coach", "agent"].includes(k)) ?? Object.keys(e.cast)[0];
     if (first) ctx.relate(e.cast[first], "trust", -2, `Keine Reaktion auf „${e.title}“`, { type: "event", id: e.id });

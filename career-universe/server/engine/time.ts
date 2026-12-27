@@ -6,6 +6,7 @@ import { hasInsurance, monthEndFinance, refreshMarkets } from "./finance.ts";
 import { createInterview } from "./interviews.ts";
 import { monthlyMarketDrift } from "./market.ts";
 import { fanPost, publish } from "./media.ts";
+import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
 import { dailySponsors, monthlySponsorReview, weeklySponsors } from "./sponsors.ts";
 import { dailyStory } from "./story.ts";
@@ -46,7 +47,7 @@ function weekly(ctx: Ctx) {
   }
   weeklyTransfers(ctx);
   weeklySponsors(ctx);
-  if (rng.chance(0.12) && ctx.club()) fanPost(ctx, rng.pick([`Wer fährt nächste Woche mit? ${ctx.club()!.name} auswärts!`, "Unpopuläre Meinung: Unsere Bank ist besser als ihr Ruf.", "Suche noch ein Ticket fürs nächste Heimspiel.", `${ctx.self().name}: top oder überschätzt? Diskussion ist eröffnet.`]), "fan", rng);
+  if (rng.chance(0.12) && ctx.club()) fanPost(ctx, fresh(ctx, "fans", [`Wer fährt nächste Woche mit? ${ctx.club()!.name} auswärts!`, "Unpopuläre Meinung: Unsere Bank ist besser als ihr Ruf.", "Suche noch ein Ticket fürs nächste Heimspiel.", `${ctx.self().name}: top oder überschätzt? Diskussion ist eröffnet.`, "Montag. Noch fünf Tage bis Fußball.", "Mein Chef weiß jetzt auch, für wen ich bin.", "Bratwurst im Stadion schon wieder teurer. Kauf ich trotzdem.", "Hat jemand den Spielplan bis Saisonende schon durchgerechnet? Frage für mich."], rng), "fan", rng);
 }
 function dailyAppointments(ctx: Ctx) {
   const d = ctx.date, me = ctx.self();
@@ -57,7 +58,7 @@ function dailyAppointments(ctx: Ctx) {
     } else if (a.date < d) ctx.save("appointment", a.id, { status: "done" });
   }
   if (me.birth_date?.slice(5) === d.slice(5)) {
-    for (const p of ctx.people("family", "friend")) deliver(ctx, p, `Alles Gute zum ${ageAt(me.birth_date, d)}. Geburtstag!`, { options: [{ id: "a", label: "Danke! Schön, dass ihr an mich denkt.", effects: ["sympathy.p+2", "morale+1"], reply: "Immer doch." }] });
+    for (const p of ctx.people("family", "friend")) deliver(ctx, p, birthday(ctx, p, ageAt(me.birth_date, d), ctx.rng("bday", p.id, d)), { options: [{ id: "a", label: "Danke dir!", effects: ["sympathy.p+2", "morale+1"], reply: "🎂" }] });
     ctx.note("birthday", `Du wirst heute ${ageAt(me.birth_date, d)}`, "smartphone");
   }
   // Verpasste Geburtstage und abgelaufene Fristen verschwinden von selbst aus der Aufgabenliste.
