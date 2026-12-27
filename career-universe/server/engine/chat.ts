@@ -5,7 +5,7 @@ import { fill } from "./fmt.ts";
 import { analyzeTone } from "./media.ts";
 import { formOf } from "./market.ts";
 import { applyEffects } from "./effects.ts";
-import { inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
+import { askedPlan, dayFull, heard, inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
 import type { PlanKind } from "../data/outings.ts";
 import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
 
@@ -57,7 +57,7 @@ const TOPICS: Topic[] = [
   { id: "renew", label: "Redest du mal mit dem Verein wegen meinem Vertrag?", roles: ["agent"], effects: ["trust.p+1", "flag.renewal_wish=1"], reply: () => "Mach ich. Stoß es im Transferzentrum unter „Vertrag“ an, ich sitz dann mit am Tisch." },
   { id: "thanks", label: "Danke dir für alles.", roles: ["agent", "coach", "teammate", "family", "friend", "staff", "board", "national_coach", "director", "squad"], effects: ["sympathy.p+2"], reply: (c, p) => say(c, p, pickFor(THANKS, voiceOf(p)), "thanks") },
   { id: "advice", label: "Was würdest du an meiner Stelle machen?", roles: ["agent", "family", "friend", "teammate", "staff"], effects: ["trust.p+2"], reply: (c, p) => { const f = formOf(c); return say(c, p, ADVICE[f == null ? "new" : f >= 7.4 ? "hot" : f < 6.5 ? "cold" : "mid"][group(voiceOf(p)) === "near" ? "near" : "work"], "advice"); } },
-  { id: "meet", label: "Lust, was zu machen?", roles: ["family", "friend", "teammate"], effects: ["sympathy.p+4", "morale+1"], reply: (c, p) => say(c, p, pickFor(MEET, voiceOf(p)), "meet") },
+  { id: "meet", label: "Lust, was zu machen?", roles: ["family", "friend", "teammate"], effects: ["sympathy.p+4", "morale+1"], reply: (c, p) => dayFull(c, p, "ausgehen", "heute")?.text ?? say(c, p, pickFor(MEET, voiceOf(p)), "meet") },
   { id: "feedback", label: "Was kann ich besser machen?", roles: ["teammate", "staff", "director"], effects: ["respect.p+2"], reply: (c) => (c.isPlayer ? "Red mehr auf dem Platz. Wenn du laut bist, ziehen die anderen mit." : "Sag früher, warum du was entscheidest. Dann meckert auch keiner.") },
   { id: "budget", label: "Ich benötige mehr Mittel für den Kader.", roles: ["board"], mode: "coach", effects: ["board-1", "trust.p-1"], reply: () => "Bringen Sie mir einen konkreten Vorschlag. Im Modul „Vorstand“ können Sie eine Budgetverhandlung beantragen." },
   { id: "vision", label: "Wie zufrieden sind Sie mit der Entwicklung?", roles: ["board"], effects: ["trust.p+1"], reply: (c) => { const b = c.state().board; return b > 70 ? "Sehr zufrieden. Sie genießen unser volles Vertrauen." : b > 45 ? "Die Richtung stimmt, die Ergebnisse müssen folgen." : "Ich will offen sein: Der Druck wächst."; } },
@@ -123,7 +123,8 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   const question = /\?\s*$/.test(text.trim());
   // Vorschlag wie „lass was essen gehen“: Unter dem Chat erscheint die Auswahl. Gebucht wird erst, was du dort bestätigst.
   const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
-  const reply = aiReply ?? (plan ? (yes ? sayWhere(ctx, p) : sayNo(ctx, p)) : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
+  const me = { ...p, id: p.id } as Row, plain = aiReply ? null : askedPlan(ctx, me, text) ?? heard(ctx, me, text);
+  const reply = aiReply ?? (plan ? (yes ? (dayFull(ctx, me, plan, text)?.text ?? sayWhere(ctx, p)) : sayNo(ctx, p)) : plain ? plain : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
   // Mehrere kurze Nachrichten kommen einzeln an, wie im echten Chat.
   const lines = aiReply ? reply.split("\n").map((x) => x.trim()).filter(Boolean) : [reply];
   for (const [i, t] of lines.entries()) ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text: t, is_read: 1, ai: aiReply ? 1 : 0, plan: yes && i === lines.length - 1 ? plan : null });

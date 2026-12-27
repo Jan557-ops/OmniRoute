@@ -9,6 +9,7 @@ import { fill, list, money } from "./fmt.ts";
 import { fanPost } from "./media.ts";
 import { hash } from "./rng.ts";
 import { inMood, near, outingsFor } from "./outings.ts";
+import { skipTraining } from "./schedule.ts";
 import { fresh, voiceOf } from "./voices.ts";
 
 /* ───────── Grundlagen, die Anzeige und Buchung gemeinsam nutzen ───────── */
@@ -46,17 +47,22 @@ export function bookFlight(ctx: Ctx, i: z.infer<typeof flightSchema>): string {
   ctx.appointment(i.start, `Abflug nach ${d.name}`, "reise", { detail: `${s.name}, ${q.dep} Uhr ab ${originOf(ctx).name}${people.length ? `, mit ${list(people.map((p) => p.name))}` : ""}`, ref_type: "trip", ref_id: trip.id }); ctx.appointment(i.end, `Rückflug aus ${d.name}`, "reise", { detail: `${s.name}, ${q.home} Uhr`, ref_type: "trip", ref_id: trip.id });
   email(ctx, s.name, `Deine Buchung: ${originOf(ctx).name} – ${d.name}`, fill(MAIL[s.id]!, { dest: d.name, dep: q.dep, home: q.home, w, price: money(q.price), n: ids.length + 1 }), { src });
   const own = homeAt(ctx, d.id); if (own) ctx.save("trip", trip.id, { stay: { id: "eigen", site: "casablank", name: own.name, text: "Dein eigenes Haus", night: 0, stars: 5, joy: 4, price: 0 } });
-  else ctx.task(`Unterkunft für ${d.name} buchen`, { detail: `Vom ${w}. Zimmer gibt es auf Buchding, ganze Häuser auf Luftbude.`, due: i.start, link: `internet?s=buchding&t=${trip.id}`, dedupe: `bed:${trip.id}` });
+  else ctx.task(`Unterkunft für ${d.name} buchen`, { detail: `Vom ${w}. Zimmer gibt es auf Buchding, ganze Häuser auf Luftbude, Seltsames auf Trivialgo.`, due: i.start, link: `internet?s=buchding&t=${trip.id}`, dedupe: `bed:${trip.id}` });
   const rng = ctx.rng("pack", trip.id);
   for (const p of people) {
-    const k = near(p), extra = s.id === "hardjet" ? HARD[k] : s.id === "privatjetzt" ? JET[k] : [];
+    const k = near(p), extra = ["hardjet", "ryanaeh"].includes(s.id) ? HARD[k] : s.id === "privatjetzt" ? JET[k] : [];
     ctx.add("message", { channel: "chat", person_id: p.id, direction: "out", date: ctx.date, text: `Hab uns Flüge nach ${d.name} gebucht. ${w}`, is_read: 1 });
     const line = extra.length && rng.chance(0.6) ? [...extra, ...PACK[k]].slice(0, 1) : PACK[k]; deliver(ctx, p, fill(fresh(ctx, p, line, rng), { dest: d.name })); ctx.relate(p.id, "sympathy", 2, `Einladung nach ${d.name}`, src);
   }
+  skipTraining(ctx, i.start, i.end, src);
   return `Gebucht: ${d.name}, ${w}. ${money(q.price)} bezahlt.`;
 }
 const MAIL: Record<string, string> = {
   hardjet: "Glückwunsch, du fliegst mit HardJet.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nBitte sei 3 Stunden vorher da. Wir sind es nicht. Handgepäck darf so groß sein wie deine Hand. Der Name sagt es ja.\n\nDiese Buchung kann nicht erstattet werden. Auch nicht, wenn du ganz lieb fragst.",
+  ryanaeh: "Äh, hallo!\n\nDu hast es wirklich getan.\n\n{dest} (oder in der Nähe), {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nBitte Bordkarte ausdrucken, falten, bügeln und zweimal vorzeigen. Geld zurück gibt es, äh, nicht.\n\nRyanäh",
+  eurowinzig: "Hallo,\n\nwir freuen uns ein kleines bisschen. Mehr passt hier nicht rein.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nDer Keks ist reserviert. Bei Storno erstatten wir 40 Prozent, ohne Keks.\n\nEurowinzig",
+  condorsch: "Sonnige Grüße!\n\nDas Handtuch liegt schon.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nBitte schon im Flieger eincremen, das spart Zeit. Bei Storno gibt es 50 Prozent zurück und einen traurigen Smiley.\n\nCondorsch",
+  singerpur: "Verehrter Fluggast,\n\nla la la, Ihre Buchung ist da.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nBitte teilen Sie uns Ihre Stimmlage mit. Bei Storno erstatten wir 70 Prozent. Die Strophe behalten Sie.\n\nSingerpur Airlines",
   lifthansa: "Guten Tag,\n\nvielen Dank, dass Sie mit uns nach oben fahren.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nBitte bleiben Sie von den Türen weg. Bei Storno vor Abflug erhalten Sie 80 Prozent zurück.\n\nIhre Lifthansa",
   emiratlos: "Verehrter Gast,\n\nwir sind selbst ein wenig sprachlos.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nEin heißes Tuch wartet bereits auf Sie. Bei Storno erstatten wir 60 Prozent und eine Dattel.\n\nEmiratlos",
   privatjetzt: "Hey,\n\nder Jet gehört euch.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nKommt, wann ihr wollt, wir fliegen eh erst los, wenn ihr da seid. Storno: 30 Prozent zurück, der Rest ist schon im Tank.\n\nPrivatJetzt",
@@ -73,7 +79,7 @@ export function bookStay(ctx: Ctx, i: { trip: string; stay: string }): string {
 }
 export function bookRide(ctx: Ctx, i: { trip: string; ride: string }): string {
   const t = open(ctx, i.trip), r = RIDES.find((x) => x.id === i.ride); if (!r) throw new UserError("Dieses Auto ist schon weg."); if (t.ride) throw new UserError("Für diese Reise hast du schon einen Mietwagen."); if (ctx.age(t.start_date) < 18) throw new UserError("Einen Mietwagen gibt es erst ab 18.");
-  const price = r.day * nights(t); need(ctx, price); ctx.save("trip", t.id, { ride: { id: r.id, name: r.name, joy: r.joy, price } }); book(ctx, { amount: -price, category: "travel", text: `Sechst: ${r.name}, ${destOf(t.dest)!.name}`, key: `ride:${t.id}`, ref: { type: "trip", id: t.id } });
+  const price = r.day * nights(t); need(ctx, price); ctx.save("trip", t.id, { ride: { id: r.id, name: r.name, joy: r.joy, price } }); book(ctx, { amount: -price, category: "travel", text: `${siteOf(r.site ?? "sechst")!.name}: ${r.name}, ${destOf(t.dest)!.name}`, key: `ride:${t.id}`, ref: { type: "trip", id: t.id } });
   return `${r.name} reserviert, ${money(price)} bezahlt.`;
 }
 /** Was bei einer Absage zurückkommt: Flug je nach Airline, Unterkunft bis sieben Tage vorher ganz, Mietwagen immer. */
@@ -149,7 +155,7 @@ export const OFFERS = [5, 10, 25] as const;
 /** Bis zu drei Versuche pro Anzeige. Die Schmerzgrenze des Verkäufers steht vorher fest, unter den Wiederverkaufswert geht er nie. */
 export function haggle(ctx: Ctx, i: { table: "property" | "vehicle"; id: string; offer: number }): string {
   const x = ctx.get(i.table, i.id, "Anzeige"); if (x.status !== "market") throw new UserError("Diese Anzeige ist nicht mehr online."); const h: Row = x.haggle ?? { n: 0 }; if (h.shut) throw new UserError("Der Verkäufer verhandelt nicht mehr.");
-  const site = siteOfItem(i.table, x), rng = ctx.rng("feilschen", x.id), soft = ["mobileh", "autoscheuch", "wgbesucht", "casablank"].includes(site), limit = rng.range(soft ? 4 : 0, soft ? 14 : 6), say = ctx.rng("sagt", x.id, h.n), price = Math.round((x.price * (1 - i.offer / 100)) / 10) * 10, floor = i.table === "vehicle" ? Math.ceil(x.value * 1.03) : 0;
+  const site = siteOfItem(i.table, x), rng = ctx.rng("feilschen", x.id), soft = ["mobileh", "autoscheuch", "wgbesucht", "casablank", "immoschaut", "lustwagen"].includes(site), limit = rng.range(soft ? 4 : 0, soft ? 14 : 6), say = ctx.rng("sagt", x.id, h.n), price = Math.round((x.price * (1 - i.offer / 100)) / 10) * 10, floor = i.table === "vehicle" ? Math.ceil(x.value * 1.03) : 0;
   if (i.offer <= limit && price >= floor) { const text = say.pick(SELLER.yes); ctx.save(i.table, x.id, { price, haggle: { n: h.n + 1, shut: true, say: text, off: i.offer, from: x.price } }); return `Handschlag: ${money(price)} statt ${money(x.price)}.`; }
   const shut = h.n >= 2 || (i.offer >= 25 && say.chance(0.5)), text = say.pick(shut ? SELLER.bye : i.offer - limit < 5 ? SELLER.near : SELLER.far); ctx.save(i.table, x.id, { haggle: { n: h.n + 1, shut, say: text } }); return `Verkäufer: „${text}“`;
 }

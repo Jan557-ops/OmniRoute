@@ -1,10 +1,11 @@
 import type { PlanKind } from "./outings.ts";
 /** Was enge Kontakte von sich aus schreiben. Kleiner Alltag, kein Fußballkommentar, keine großen Wendungen.
  *  Aufbau: Nachricht, zwei mögliche Antworten samt Reaktion, dazu optional ein Vorschlag (öffnet die Auswahl im Chat) und wann es passt. */
-export interface Moment { month: number; weekday: number; match: boolean; away: boolean }
+/** match und away meinen das Spiel morgen, gone: heute nicht zu Hause, today: heute Spiel, work: morgen Training, duty: heute Training, clear: die nächsten vier Tage kein Spiel. */
+export interface Moment { month: number; weekday: number; match: boolean; away: boolean; gone?: boolean; today?: boolean; work?: boolean; duty?: boolean; clear?: boolean }
 export interface Talk { t: string; a: [string, string]; b: [string, string]; plan?: PlanKind; when?: (m: Moment) => boolean }
 const say = (t: string, a: [string, string], b: [string, string], o: { plan?: PlanKind; when?: Talk["when"] } = {}): Talk => ({ t, a, b, ...o });
-const winter = (m: Moment) => m.month >= 11 || m.month <= 2, summer = (m: Moment) => m.month >= 6 && m.month <= 8, spring = (m: Moment) => m.month >= 3 && m.month <= 5, autumn = (m: Moment) => m.month >= 9 && m.month <= 11, monday = (m: Moment) => m.weekday === 1, weekend = (m: Moment) => m.weekday >= 5, before = (m: Moment) => m.match, away = (m: Moment) => m.match && m.away, free = (m: Moment) => !m.match;
+const winter = (m: Moment) => m.month >= 11 || m.month <= 2, summer = (m: Moment) => m.month >= 6 && m.month <= 8, spring = (m: Moment) => m.month >= 3 && m.month <= 5, autumn = (m: Moment) => m.month >= 9 && m.month <= 11, monday = (m: Moment) => m.weekday === 1, weekend = (m: Moment) => m.weekday >= 5, before = (m: Moment) => m.match, away = (m: Moment) => m.match && m.away, free = (m: Moment) => !m.match && !m.gone && !m.today, home = (m: Moment) => !m.gone, work = (m: Moment) => !!m.work, duty = (m: Moment) => !!m.duty && !m.gone, clear = (m: Moment) => !!m.clear;
 
 export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "family" | "mate", Talk[]> = {
   partner: [
@@ -15,20 +16,20 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Nur so, ich denk gerade an dich", ["Ich auch an dich ❤️", "Gut so"], ["Was hast du kaputt gemacht", "Frechheit. Nichts. Fast nichts"]),
     say("Du hast schon wieder das Licht angelassen", ["Sorry 🙈", "Jaja"], ["Das warst du", "Beweis es"]),
     say("Ok ich hab eine neue Serie angefangen. Ohne dich. Ich gestehe alles", ["Verrat!", "Ich schau die erste Folge nochmal mit. Und tu überrascht"], ["Ist sie wenigstens gut?", "Sehr. Tut mir fast leid"]),
-    say("Wann bist du heute da?", ["So gegen sechs", "Perfekt"], ["Wird später", "Ok, dann ess ich deine Portion mit"]),
+    say("Wann bist du heute da?", ["So gegen sechs", "Perfekt"], ["Wird später", "Ok, dann ess ich deine Portion mit"], { when: duty }),
     say("Rate mal, wer gerade ausgesperrt vor der Tür stand", ["Nicht schon wieder 😂", "Doch. Schlüssel lag drin"], ["Brauchst du Hilfe?", "Hat sich erledigt. Peinlich war's trotzdem"]),
     say("Der Typ vor mir an der Kasse zahlt mit Kleingeld. Ich dreh durch", ["Atmen", "Er zählt nochmal nach"], ["Biete ihm zehn Euro", "Hab ich überlegt!"]),
     say("Ich hab geträumt, wir haben ein Lama", ["Wie hieß es?", "Günther"], ["Nein.", "Ich hab noch gar nicht gefragt"]),
     say("Was ziehst du heute Abend an? Frage für mich", ["Schwarz geht immer", "Dann zieh ich nicht Schwarz an"], ["Jogginghose", "Endlich eine ehrliche Antwort"], { when: weekend }),
     say("Meine Haare machen heute, was sie wollen", ["Sieht bestimmt gut aus", "Du hast mich noch nicht gesehen"], ["Mütze?", "Schon auf"]),
-    say("Kannst du auf dem Heimweg Brot mitbringen", ["Mach ich", "Das gute, nicht das andere"], ["Schaff ich heute nicht", "Ok, dann gibt's Knäcke"]),
+    say("Kannst du auf dem Heimweg Brot mitbringen", ["Mach ich", "Das gute, nicht das andere"], ["Schaff ich heute nicht", "Ok, dann gibt's Knäcke"], { when: duty }),
     say("Ich hab die Rechnung vom letzten Monat gesehen. Wofür haben wir vier Streaming-Abos", ["Drei davon sind deine", "Kein Kommentar"], ["Ich kündige eins", "Aber nicht meins"]),
     say("Hör dir mal das Lied an, das ich dir geschickt hab", ["Läuft schon. Mag ich", "Wusst ich"], ["Später, bin im Training", "Nicht vergessen"]),
     say("Bin im Bus eingeschlafen und drei Stationen zu weit gefahren", ["😂😂", "Lach nicht"], ["Soll ich dich holen?", "Süß, aber ich lauf. Frische Luft"]),
     say("Kleine Frage: Wer hat das letzte Eis gegessen", ["Keine Ahnung wovon du redest", "Du hattest Schokolade am Mund"], ["Ich. Ich kauf neues", "So löst man Konflikte"]),
     say("Ich räum gerade auf und finde Socken von dir an Orten, da kommt keiner drauf", ["Das ist Kunst", "Dann häng ich sie auf"], ["Ich helf dir nachher", "Schreib ich mir auf mit Datum"]),
     say("Heute war einfach ein langer Tag", ["Komm her", "Bin gleich da"], ["Willst du drüber reden?", "Nee. Nur sitzen und nichts sagen"]),
-    say("Können wir am Wochenende mal gar nichts vorhaben", ["Klingt perfekt", "Ich halt dich dran"], ["Kommt drauf an", "Das war keine Frage 😄"]),
+    say("Können wir am Wochenende mal gar nichts vorhaben", ["Klingt perfekt", "Ich halt dich dran"], ["Kommt drauf an", "Das war keine Frage 😄"], { when: clear }),
     say("Ich glaub, ich brauch mal wieder Sonne", ["Ich auch", "Gut, dann sind wir schon zwei"], ["Lampe an", "Wow. Romantisch"], { when: winter, plan: "trip" }),
     say("Hunger. Großer Hunger", ["Heute schaff ich's nicht", "Dann gibt's Nudeln. Für mich"], ["Hab schon gegessen", "Ohne mich??"], { plan: "essen", when: free }),
     say("Hast du Lust, dass wir mal wieder schick essen gehen?", ["Diese Woche ist eng", "Dann nächste. Ich vergess das nicht"], ["Zu müde grad", "Ok, aber irgendwann ohne Lieferkarton"], { plan: "essen", when: free }),
@@ -37,7 +38,7 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Komm wir gehen noch kurz raus", ["Heute nicht mehr", "Ok. Couch gewinnt"], ["Mir tun die Beine weh", "Dann halt morgen"], { plan: "ausgehen", when: free }),
     say("Wann waren wir eigentlich das letzte Mal zu zweit weg?", ["Zu lange her", "Eben"], ["Nach der Saison, ok?", "Steht im Kalender. Mit Kuli"], { plan: "trip" }),
     say("Ich brauch neue Schuhe. Du brauchst auch neue Schuhe. Zufall?", ["Ich hab genug", "Man hat nie genug"], ["Geh mal ohne mich", "Dann beschwer dich nicht, wenn ich welche für dich mitbringe"], { plan: "shoppen", when: free }),
-    say("Heute einfach nur Decke und Film?", ["Ich komm erst spät", "Ich halt dir die Decke warm"], ["Hab noch Physio", "Danach dann"], { plan: "zuhause" }),
+    say("Heute einfach nur Decke und Film?", ["Ich komm erst spät", "Ich halt dir die Decke warm"], ["Hab noch Physio", "Danach dann"], { plan: "zuhause", when: home }),
     say("Morgen {opp}. Bist du nervös?", ["Bisschen", "Merkt man. Du hast dreimal den Kühlschrank aufgemacht"], ["Quatsch", "Na klar"], { when: before }),
     say("Hast du deine Tasche schon gepackt?", ["Fast", "Also nein"], ["Klar", "Auch die Schienbeinschoner?"], { when: before }),
     say("Schlaf nicht wieder so spät heute", ["Versprochen", "Ich glaub's, wenn ich's seh"], ["Du aber auch nicht", "Ich spiel ja morgen nicht"], { when: before }),
@@ -81,7 +82,7 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Welche Farbe soll die Decke haben, grün oder grau", ["Grün", "Gut, ich hab schon grün bestellt"], ["Grau", "Hm. Also grün"]),
     say("Ich hab das Regal aufgebaut. Es sind drei Schrauben übrig", ["Das ist normal", "Ich stell nichts Schweres drauf"], ["Fass es nicht an", "Es steht. Atme leise"]),
     say("Ich bin gerade so satt, ich kann nur noch liegen", ["Was gab's", "Alles"], ["Lass mir was übrig", "Die Frage kommt zu spät"]),
-    say("Wenn du heute noch einkaufst: Zitronen. Nicht Limetten. Zitronen", ["Verstanden", "Gelb!"], ["Und wenn es nur Limetten gibt", "Dann komm ohne wieder"]),
+    say("Wenn du heute noch einkaufst: Zitronen. Nicht Limetten. Zitronen", ["Verstanden", "Gelb!"], ["Und wenn es nur Limetten gibt", "Dann komm ohne wieder"], { when: home }),
     say("Das Paket ist beim Nachbarn. Bei dem Nachbarn", ["Ich geh nicht", "Schere Stein Papier"], ["Ich hol's", "Held"]),
     say("Ich hab dein Lieblingsmüsli leer gemacht. Sag was Nettes", ["Du hast schöne Augen", "Danke. Neues steht auf der Liste"], ["Das war's mit uns", "Ich kauf zwei"]),
     say("Darf ich dein graues Shirt haben? Für immer", ["Nein", "Ich hab's schon an"], ["Nimm", "Hatte ich längst"]),
@@ -94,14 +95,14 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Neue Regel: Wer zuletzt aufsteht, macht das Bett", ["Dann steh ich um fünf auf", "Dann mach ich die Regel rückgängig"], ["Unfair", "Demokratisch von mir beschlossen"]),
     say("Ich hab ein Rätsel bis auf ein Wort gelöst. Fluss mit fünf Buchstaben", ["Rhein", "Ich bin so dumm"], ["Google", "Das ist Betrug"]),
     say("Kleines Update: Renate hat ein neues Blatt", ["Wer ist Renate", "Die Pflanze! Hör mir doch mal zu"], ["Glückwunsch", "Richte ich ihr aus"]),
-    say("Heute gibt's Lasagne. Beschwerden bitte schriftlich", ["Mit extra Käse?", "Was denkst du denn"], ["Heb mir was auf", "Vielleicht. Wenn du lieb bist"]),
-    say("Ich mach Curry. Wasser steht bereit", ["Wie scharf?", "Du wirst weinen"], ["Klingt gut", "Klingt nicht nur so"]),
-    say("Heute gibt's Pfannkuchen. Der erste ist wie immer nichts geworden", ["Süß oder herzhaft?", "Beides. Nacheinander"], ["Hab schon gegessen", "Verräter"]),
-    say("Ich mach Suppe. Nach Omas Rezept. Ungefähr", ["Schon wieder?", "Sei froh, dass es warm ist"], ["Ich bin um sieben da", "Halb. Sonst ist nichts mehr da"]),
-    say("Heute gibt's Gnocchi. Und keine Diskussion", ["Selbst gemacht?", "Selbst aufgemacht"], ["Heb mir was auf", "Vielleicht. Wenn du lieb bist"]),
-    say("Ich mach Ofengemüse. Dein Ernährungsplan freut sich", ["Und dazu?", "Noch mehr Ofengemüse"], ["Klingt gut", "Klingt nicht nur so"]),
-    say("Heute gibt's Tacos. Es wird eine Sauerei", ["Bin in zehn Minuten da", "Dachte ich mir"], ["Hab schon gegessen", "Verräter"]),
-    say("Ich mach Risotto. Mein Arm ist schon müde", ["Das dauert doch ewig", "Ich rühre gefühlt seit gestern"], ["Ich bin um sieben da", "Halb. Sonst ist nichts mehr da"]),
+    say("Heute gibt's Lasagne. Beschwerden bitte schriftlich", ["Mit extra Käse?", "Was denkst du denn"], ["Heb mir was auf", "Vielleicht. Wenn du lieb bist"], { when: home }),
+    say("Ich mach Curry. Wasser steht bereit", ["Wie scharf?", "Du wirst weinen"], ["Klingt gut", "Klingt nicht nur so"], { when: home }),
+    say("Heute gibt's Pfannkuchen. Der erste ist wie immer nichts geworden", ["Süß oder herzhaft?", "Beides. Nacheinander"], ["Hab schon gegessen", "Verräter"], { when: home }),
+    say("Ich mach Suppe. Nach Omas Rezept. Ungefähr", ["Schon wieder?", "Sei froh, dass es warm ist"], ["Ich bin um sieben da", "Halb. Sonst ist nichts mehr da"], { when: home }),
+    say("Heute gibt's Gnocchi. Und keine Diskussion", ["Selbst gemacht?", "Selbst aufgemacht"], ["Heb mir was auf", "Vielleicht. Wenn du lieb bist"], { when: home }),
+    say("Ich mach Ofengemüse. Dein Ernährungsplan freut sich", ["Und dazu?", "Noch mehr Ofengemüse"], ["Klingt gut", "Klingt nicht nur so"], { when: home }),
+    say("Heute gibt's Tacos. Es wird eine Sauerei", ["Bin in zehn Minuten da", "Dachte ich mir"], ["Hab schon gegessen", "Verräter"], { when: home }),
+    say("Ich mach Risotto. Mein Arm ist schon müde", ["Das dauert doch ewig", "Ich rühre gefühlt seit gestern"], ["Ich bin um sieben da", "Halb. Sonst ist nichts mehr da"], { when: home }),
     say("Regnet's bei dir auch so", ["Seit heute früh", "Dann bleib drin"], ["Nein, Sonne", "Unverschämt"]),
     say("Guck mal aus dem Fenster, der Himmel ist komplett rosa", ["Schön", "Hab zwanzig Fotos gemacht. Alle gleich"], ["Hab's verpasst", "Ich zeig's dir nachher"]),
     say("Der Mond ist heute riesig", ["Seh ihn auch", "Dann gucken wir gerade dasselbe an"], ["Nur Wolken hier", "Dann beschreib ich ihn dir. Rund"]),
@@ -110,7 +111,7 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Kannst du mir bitte sagen, dass ich heute Sport machen soll", ["Mach Sport", "Ne"], ["Morgen reicht auch", "Deshalb bist du mein Lieblingsmensch"]),
     say("War beim Sport. Ich wiederhole: Ich war beim Sport", ["Stark!", "Bitte eintragen"], ["Und wie war's", "Nie wieder. Also bis Donnerstag"]),
     say("Ich hab Lust auf was Süßes und es ist nichts da. Nichts!", ["Zweite Schublade, hinten", "DU VERSTECKST SACHEN?"], ["Honig?", "So tief sind wir noch nicht"]),
-    say("Wollen wir heute mal ohne Handy essen", ["Machen wir", "Ich leg meins als Erste weg"], ["Ich bin erst spät da", "Dann üb ich schon mal allein"]),
+    say("Wollen wir heute mal ohne Handy essen", ["Machen wir", "Ich leg meins als Erste weg"], ["Ich bin erst spät da", "Dann üb ich schon mal allein"], { when: home }),
     say("Frage: Darf man um diese Uhrzeit schon im Schlafanzug sein", ["Man muss", "Danke"], ["Es ist doch noch hell", "Das war nicht die Frage"]),
     say("Heut Nacht hab ich dir dreimal die Decke zurückgegeben. Nur damit du es weißt", ["Danke", "Vermerkt"], ["Du klaust sie doch immer", "Unbewiesen"]),
     say("Da hängt ein Plakat mit dir an der Haltestelle. Jemand hat dir einen Bart gemalt", ["Steht er mir", "Leider ja"], ["Foto!", "Hab ich längst. Ist mein Hintergrundbild"]),
@@ -169,7 +170,7 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
     say("Feierabend. Und bei dir", ["Auch gleich", "Stark"], ["Regeneration", "So nennst du also Schlafen"]),
     say("Bock auf was zu essen? Ich war heute brav beim Sport", ["Heute eng", "Dann ess ich für dich mit"], ["Wie brav genau", "Ich bin vorbeigefahren"], { plan: "essen", when: free }),
     say("Lass mal wieder raus, ich seh nur noch meine Wohnung", ["Diese Woche schwer", "Ok, nächste. Ohne Ausrede"], ["Bin durch heute", "Alter Mann"], { plan: "ausgehen", when: free }),
-    say("Runde zocken später? Ich brauch ein Erfolgserlebnis", ["Heute nicht", "Klug von dir"], ["Dann bist du bei mir falsch", "Große Töne"], { plan: "zuhause" }),
+    say("Runde zocken später? Ich brauch ein Erfolgserlebnis", ["Heute nicht", "Klug von dir"], ["Dann bist du bei mir falsch", "Große Töne"], { plan: "zuhause", when: free }),
     say("Wir müssten echt mal wieder wegfahren. So wie früher, nur mit Geld", ["Nach der Saison", "Ich nehm dich ernst, ne"], ["Mein Rücken macht kein Zelt mehr mit", "Ich sagte ja: mit Geld"], { plan: "trip" }),
     say("Chef hat heute gefragt, ob ich dir ein Autogramm abluchsen kann", ["Kriegt er", "Damit hab ich ihn in der Hand"], ["Was krieg ich", "Meine Dankbarkeit. Und ein Bier"]),
     say("Ich hab mich im Fitnessstudio angemeldet. Notier dir das Datum", ["Bis wann hältst du durch", "Donnerstag"], ["Respekt", "Warte erst mal ab"], { when: (m) => m.month === 1 || m.month === 5 }),
@@ -194,14 +195,14 @@ export const SMALLTALK: Record<"partner" | "parent" | "sibling" | "friend" | "fa
   ],
   mate: [
     say("Hast du meine Schlappen mitgenommen?", ["Nein", "Einer von euch lügt"], ["Vielleicht", "Ich wusste es"]),
-    say("Wann ist morgen Treff", ["Halb zehn", "Ehre"], ["Schau in die Gruppe", "Zu viele Nachrichten da"]),
+    say("Wann ist morgen Treff", ["Halb zehn", "Ehre"], ["Schau in die Gruppe", "Zu viele Nachrichten da"], { when: work }),
     say("Der neue Physio hat Hände aus Stahl", ["Ich geh morgen hin", "Viel Glück"], ["Heul nicht", "Ich hab geheult"]),
     say("Du hast noch Schulden vom Kartenspielen", ["Wie viel", "Ein Mittagessen"], ["Nie im Leben", "Es gibt Zeugen"]),
     say("Kommst du noch was essen? Zwei andere sind auch dabei", ["Heute nicht", "Ok, nächstes Mal"], ["Bin schon daheim", "Schwach"], { plan: "essen", when: free }),
-    say("Heute Abend zocken? Mein Team ist besser als deins", ["Kann nicht", "Ausrede akzeptiert"], ["Träum weiter", "Wir werden sehen"], { plan: "zuhause" }),
+    say("Heute Abend zocken? Mein Team ist besser als deins", ["Kann nicht", "Ausrede akzeptiert"], ["Träum weiter", "Wir werden sehen"], { plan: "zuhause", when: free }),
     say("Wer hat in der Kabine schon wieder diese Playlist angemacht", ["Ich 😎", "Du bist gesperrt"], ["Nicht ich", "Sagen alle"]),
     say("Mein Muskelkater hat Muskelkater", ["Eistonne", "Nie wieder"], ["Weichei", "Sag das morgen beim Sprinten"]),
-    say("Fährst du morgen? Mein Auto ist in der Werkstatt", ["Klar, 9 Uhr", "Bester"], ["Bin nicht da", "Dann Rad. Gut für die Beine"]),
+    say("Fährst du morgen? Mein Auto ist in der Werkstatt", ["Klar, 9 Uhr", "Bester"], ["Bin nicht da", "Dann Rad. Gut für die Beine"], { when: work }),
     say("Kennst du ein gutes Restaurant hier, meine Eltern kommen", ["Ich schick dir eins", "Danke dir"], ["Frag den Kapitän", "Der kennt nur Steak"]),
   ],
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRLINES, DESTS, destOf, GOODS, MAX_NIGHTS, quote, SITES, siteOf } from "../server/data/web.ts";
+import { airlineOf, AIRLINES, DESTS, destOf, GOODS, MAX_NIGHTS, quote, RIDES, SITES, siteOf, staysFor } from "../server/data/web.ts";
 import { VIEWS } from "../server/views.ts";
 import { Ctx } from "../server/engine/context.ts";
 import { addDays } from "../shared/dates.ts";
@@ -18,7 +18,7 @@ describe("Internet", () => {
     for (const a of AIRLINES) { expect(siteOf(a.id)).toBeTruthy(); const o = { name: "Frankfurt", lat: 50.03, lon: 8.57 }, x = { start: "2026-08-10", end: "2026-08-14", today: "2026-07-01", people: 2, cabin: "" }, l = DESTS.map((d) => quote("s", a, d, o, x)).filter((q) => q); expect(l.length).toBeGreaterThan(8); for (const q of l) { expect(q!.price).toBeGreaterThan(30); expect(q!.dep).toMatch(/^\d\d:\d\d$/); } }
   });
   it("bucht genau zum angezeigten Preis, mit Kalender, Mail und Aufgabe", () => {
-    const w = setup(), d = view(w), f = flight(w, { extras: ["fenster"] }), q = quote(d.seed, AIRLINES[1]!, destOf("rom")!, d.origin, { ...f, today: d.date, people: 1 })!; w.run("travel.flight", f); expect(cash(w)).toBe(d.balance - q.price);
+    const w = setup(), d = view(w), f = flight(w, { extras: ["fenster"] }), q = quote(d.seed, airlineOf("lifthansa")!, destOf("rom")!, d.origin, { ...f, today: d.date, people: 1 })!; w.run("travel.flight", f); expect(cash(w)).toBe(d.balance - q.price);
     expect(w.all("SELECT title FROM appointment WHERE career_id=? AND kind='reise' ORDER BY date").map((x) => x.title)).toEqual(["Abflug nach Rom", "Rückflug aus Rom"]); const m = w.one("SELECT text FROM message WHERE career_id=? AND channel='email' AND sender_name='Lifthansa'")!; expect(m.text).toContain("Rom"); expect(m.text).not.toMatch(/\{|undefined/);
     const t = view(w).trips[0]; w.run("travel.stay", { trip: t.id, stay: "mitte" }); w.run("travel.ride", { trip: t.id, ride: "pico" }); expect(w.one("SELECT COUNT(*) n FROM task WHERE career_id=? AND status='open' AND dedupe LIKE 'bed:%'")!.n).toBe(0); expect(() => w.run("travel.stay", { trip: t.id, stay: "lux" })).toThrow(/schon/); w.store.close();
   });
@@ -56,5 +56,19 @@ describe("Internet", () => {
   it("unter 18: Reise nur mit Familie, kein Mietwagen für Minderjährige; Trainer kann auch buchen", () => {
     const w = setup(); const p = friend(w, "Robin Jung", "friend", { birth_date: "2010-01-01" }); expect(view(w).people.find((x: any) => x.id === p.id).travel).toBe(false); expect(() => w.run("travel.flight", flight(w, { people: [p.id] }))).toThrow(/mitkommen/); w.store.close();
     const c = setup(coachInput); c.run("travel.flight", flight(c)); expect(view(c).trips).toHaveLength(1); c.store.close();
+  });
+  it("große Auswahl: Ziele, Betten, Mietwagen, Waren und auf jeder Verkaufsseite Anzeigen", () => {
+    expect(DESTS.length).toBeGreaterThanOrEqual(90); expect(AIRLINES.length).toBeGreaterThanOrEqual(8); expect(GOODS.length).toBeGreaterThan(110); expect(RIDES.length).toBeGreaterThan(15);
+    for (const s of SITES.filter((x) => x.kind === "shop")) expect(GOODS.filter((g) => g.site === s.id).length, s.name).toBeGreaterThan(10);
+    for (const d of DESTS) { const l = staysFor("s", d); expect(new Set(l.map((x) => x.id)).size).toBe(l.length); for (const s of ["buchding", "luftbude", "trivialgo"]) expect(l.filter((x) => x.site === s).length, `${s} ${d.name}`).toBeGreaterThan(3); }
+    const w = setup(), v = view(w), n = (l: any[], s: string) => l.filter((x) => x.site === s).length; expect(v.vehicles.length).toBeGreaterThan(60); expect(v.properties.length).toBeGreaterThan(55); expect(new Set(v.vehicles.map((x: any) => x.name)).size).toBe(v.vehicles.length);
+    for (const s of SITES) if (s.kind === "auto" || s.kind === "immo") expect(n(s.kind === "auto" ? v.vehicles : v.properties, s.id), s.name).toBeGreaterThan(1); w.store.close();
+  });
+  it("jede Airline bucht mit fertiger Mail, auch der zweite Autoverleih steht richtig auf dem Konto", () => {
+    const w = setup(); rich(w); let at = 5; for (const a of AIRLINES) { const o = view(w).origin, dest = DESTS.find((d) => quote("x", a, d, o, { start: addDays(today(w), at), end: addDays(today(w), at + 2), today: today(w), people: 1, cabin: a.cabins[0]!.id }))!; w.run("travel.flight", flight(w, { site: a.id, dest: dest.id, cabin: a.cabins[0]!.id, start: addDays(today(w), at), end: addDays(today(w), at + 2) })); at += 4; const m = w.one("SELECT text FROM message WHERE career_id=? AND channel='email' AND sender_name=?", siteOf(a.id)!.name)!; expect(m.text).toContain(dest.name); expect(m.text).not.toMatch(/\{|undefined/); }
+    w.run("travel.ride", { trip: view(w).trips[0].id, ride: "bulli" }); expect(w.one("SELECT COUNT(*) n FROM txn WHERE career_id=? AND description LIKE 'Hertzlich: Bulli Berta%'")!.n).toBe(1); w.store.close();
+  });
+  it("ältere Spielstände bekommen den großen Markt am nächsten Tag, Gekauftes bleibt", () => {
+    const w = setup(); rich(w, 90_000_000); const car = view(w).vehicles[0]; w.run("asset.buy", { table: "vehicle", id: car.id }); const c = new Ctx(w.store, w.id); w.store.run("DELETE FROM vehicle WHERE career_id=? AND status='market'", w.id); c.setFlag("web_market2", null as any); c.setFlag("web_market", "2026-07"); w.run("time.day"); expect(view(w).vehicles.length).toBeGreaterThan(60); expect(w.one("SELECT status FROM vehicle WHERE career_id=? AND id=?", car.id)!.status).toBe("owned"); w.store.close();
   });
 });

@@ -9,8 +9,9 @@ import { monthlyMarketDrift } from "./market.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
+import { dailyFamous, discuss } from "./social.ts";
 import { dailyWorld } from "./world.ts";
-import { dailyNear, enjoy, letDown } from "./outings.ts";
+import { clearClashes, dailyNear, enjoy, letDown } from "./outings.ts";
 import { dailySponsors, monthlySponsorReview, weeklySponsors } from "./sponsors.ts";
 import { dailyStory } from "./story.ts";
 import { dailyContracts, weeklyTransfers } from "./transfers.ts";
@@ -25,15 +26,17 @@ export function processDay(ctx: Ctx) {
     ctx.note("health", "Du bist wieder fit", "dashboard");
   }
   if (s.fitness < 96) ctx.save("persona_state", s.id, { fitness: clamp(s.fitness + 1.35, 0, 96) });
+  clearClashes(ctx);
   dailyAppointments(ctx);
   if (weekday(d) === 1) weekly(ctx);
   dailyTrips(ctx);
   dailyNear(ctx);
   dailyNational(ctx);
   dailyWorld(ctx);
+  dailyFamous(ctx);
   if (isMonthEnd(d)) { monthlySponsorReview(ctx); monthlyMarketDrift(ctx); monthEndFinance(ctx); }
   dailySponsors(ctx);
-  if (d.endsWith("-01") || !ctx.flag("web_market")) refreshMarkets(ctx);
+  if (d.endsWith("-01") || !ctx.flag("web_market2")) refreshMarkets(ctx);
   if (!ctx.isPlayer) dailyCoach(ctx);
   dailyMatches(ctx);
   dailyInterviews(ctx);
@@ -54,7 +57,7 @@ function weekly(ctx: Ctx) {
   }
   weeklyTransfers(ctx);
   weeklySponsors(ctx);
-  if (rng.chance(0.12) && ctx.club()) fanPost(ctx, fresh(ctx, "fans", [`Wer fährt nächste Woche mit? ${ctx.club()!.name} auswärts!`, "Unpopuläre Meinung: Unsere Bank ist besser als ihr Ruf.", "Suche noch ein Ticket fürs nächste Heimspiel.", `${ctx.self().name}: top oder überschätzt? Diskussion ist eröffnet.`, "Montag. Noch fünf Tage bis Fußball.", "Mein Chef weiß jetzt auch, für wen ich bin.", "Bratwurst im Stadion schon wieder teurer. Kauf ich trotzdem.", "Hat jemand den Spielplan bis Saisonende schon durchgerechnet? Frage für mich."], rng), "fan", rng);
+  if (rng.chance(0.3) && ctx.club()) discuss(ctx, fanPost(ctx, fresh(ctx, "fans", [`Wer fährt nächste Woche mit? ${ctx.club()!.name} auswärts!`, "Unpopuläre Meinung: Unsere Bank ist besser als ihr Ruf.", "Suche noch ein Ticket fürs nächste Heimspiel.", `${ctx.self().name}: top oder überschätzt? Diskussion ist eröffnet.`, "Montag. Noch fünf Tage bis Fußball.", "Mein Chef weiß jetzt auch, für wen ich bin.", "Bratwurst im Stadion schon wieder teurer. Kauf ich trotzdem.", "Hat jemand den Spielplan bis Saisonende schon durchgerechnet? Frage für mich.", "Heute drei Leute mit unserem Schal in der Bahn gesehen. Wir haben uns nur zugenickt.", "Mein Kind hat „Einwurf“ gesagt, bevor es „Papa“ gesagt hat.", "Dauerkarte verlängert. Urlaub gestrichen. Prioritäten.", "Wer hat eigentlich die Hymne auf der Hochzeit seines Bruders gespielt? Ich. Lief super.", "Kurze Umfrage: Stehplatz oder Sitzplatz?", "Hab das Trikot von 2009 gefunden. Passt. Fast. Nein.", "Kann mir jemand erklären, warum ich bei Einwürfen aufstehe?", "Der Mann am Bierstand kennt meinen Namen. Ist das gut oder schlecht?", "Heute kein Fußball. Hab mit meiner Familie geredet. Nette Leute.", `Meine Oma fragt nach ${ctx.self().name}. Ich hab ihr ein Poster versprochen.`, "Auswärtsfahrt gebucht. Neun Stunden Bus. Vorfreude: riesig. Rücken: nicht.", "Welche Bank im Stadion ist die beste? Falsche Antworten gibt es.", "Kollegin hat „Ist doch nur Fußball“ gesagt. Wir reden jetzt per Mail.", "Mein Hund bellt nur bei Gegentoren. Sehr sensibles Tier.", "Neuer Schal ist da. Der alte bleibt natürlich auch."], rng), "fan", rng).id);
 }
 function dailyAppointments(ctx: Ctx) {
   const d = ctx.date, me = ctx.self();

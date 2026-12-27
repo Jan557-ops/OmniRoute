@@ -175,4 +175,11 @@ ALTER TABLE property ADD COLUMN haggle_json TEXT;
 ALTER TABLE vehicle ADD COLUMN haggle_json TEXT;
 `,
   },
+  {
+    version: 10,
+    name: "kommentare",
+    sql: `
+ALTER TABLE social_post ADD COLUMN thread_json TEXT;
+`,
+  },
 ];

@@ -7,6 +7,7 @@ import { FAN_HANDLES, OUTLETS } from "../data/names.ts";
 import { clamp, Ctx, type Source } from "./context.ts";
 import { fill } from "./fmt.ts";
 import type { Rng } from "./rng.ts";
+import { discuss } from "./social.ts";
 
 export interface NewsInput { category: string; headline: string; body: string; info: InfoClass; persons?: string[]; importance?: number; src?: Source; style?: string; outlet?: { name: string; author: string; credibility: number } }
 export function publish(ctx: Ctx, n: NewsInput): Row {
@@ -80,7 +81,7 @@ export function matchSocial(ctx: Ctx, m: Row, club: string) {
   if (m.derby && win) pool.push("DERBYSIEGER! Diese Stadt schläft heute nicht.");
   if (!ctx.isPlayer) pool.push(win ? "Der Matchplan von {last} hat heute gesessen." : "Die Aufstellung von {last} verstehe, wer will.");
   pool = byComp(pool, ctx.get("competition", m.competition_id).type);
-  for (let i = m.derby || m.goals >= 2 ? 3 : 2; i-- > 0 && pool.length; ) { const t = fresh(ctx, "fans", pool, rng); pool.splice(pool.indexOf(t), 1); fanPost(ctx, fill(t, v), "fan", rng, src); }
+  for (let i = m.derby || m.goals >= 2 ? 3 : 2; i-- > 0 && pool.length; ) { const t = fresh(ctx, "fans", pool, rng); pool.splice(pool.indexOf(t), 1); discuss(ctx, fanPost(ctx, fill(t, v), "fan", rng, src).id); }
 }
 
 export interface Picture { id: string; w: number; h: number }
@@ -111,6 +112,7 @@ export function userPost(ctx: Ctx, text: string, kind: string, dealId?: string, 
   if (pictures.length) worldReplies(ctx, post, rng.int(2, 4), rng, { src, photo: true }); else if (s.reputation > 40 && rng.chance(0.6)) worldReplies(ctx, post, 1, rng, { src });
   const left = [...pool];
   for (let i = rng.int(1, 3); i-- > 0 && left.length; ) { const t = fresh(ctx, "fans", left, rng); left.splice(left.indexOf(t), 1); ctx.store.update("social_post", fanPost(ctx, t, "comment", rng, src).id, { parent_id: post.id, likes: rng.int(0, 60) }); }
+  discuss(ctx, post.id);
   return post;
 }
 export const handleOf = (name: string) => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");

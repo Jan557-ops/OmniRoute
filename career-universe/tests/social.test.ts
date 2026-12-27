@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dumpCareer, importDump, rewindTo } from "../server/db/history.ts";
 import { addDays } from "../shared/dates.ts";
+import { FAMOUS, famousBy } from "../server/data/cast.ts";
+import { FOLK, folkBy } from "../server/data/comments.ts";
+import { missing, under } from "../server/data/under.ts";
 import { coachInput, setup } from "./helpers.ts";
 
 const match = (o: object = {}) => ({ date: "2026-08-22", competition: "Bundesliga", opponent: "FC Augsburg", venue: "H", gf: 2, ga: 0, minutes: 90, started: true, goals: 1, rating: 8, ...o });
@@ -54,4 +57,33 @@ describe("Internationale Beiträge", () => {
     expect(seen).toBeGreaterThan(1); w.store.close();
   });
   it("alte nachgetragene Spiele fluten den Feed nicht", () => { const w = setup(); w.run("time.week"); w.run("time.week"); w.run("time.week"); const n = posts(w, "source_type='match' AND kind IN ('club','media')").length; w.run("match.save", match({ date: w.one("SELECT date(game_date,'-15 day') d FROM career WHERE id=?")!.d })); expect(posts(w, "source_type='match' AND kind IN ('club','media')")).toHaveLength(n); w.store.close(); });
+});
+
+describe("Kommentare, Stars und Creator", () => {
+  const all = (p: any): any[] => (p.thread ?? []).flatMap((c: any) => [c, ...(c.r ?? [])]);
+  it("die Besetzung ist erfunden, eindeutig und zu jedem Beitrag gibt es passende Kommentare", () => {
+    expect(new Set([...FAMOUS, ...FOLK].map((f) => f.h)).size).toBe(FAMOUS.length + FOLK.length); expect(missing()).toEqual([]);
+    const t = FAMOUS.flatMap((f) => f.posts); expect(new Set(t).size).toBe(t.length); for (const x of t) expect(under(x).length, x).toBeGreaterThan(0);
+  });
+  it("unter Beiträgen ist viel los: jede Person einmal, nichts doppelt, keine offenen Platzhalter", () => {
+    const w = setup(); for (let i = 0; i < 5; i++) { w.run("match.save", match({ date: addDays("2026-08-22", i * 7), goals: i % 4, gf: i % 4 + (i % 2), ga: i % 3, venue: i % 2 ? "A" : "H" })); w.run("social.post", { text: `Weiter geht’s, Teil ${i}`, ...(i % 2 ? { pictures: [pic(i)] } : {}) }); w.run("time.to", { date: addDays("2026-08-22", i * 7 + 6) }); }
+    const l = posts(w, "parent_id IS NULL"), n = (k: string) => l.filter((p) => p.kind === k); expect(n("star").length).toBeGreaterThan(8); expect(n("creator").length).toBeGreaterThan(8);
+    for (const p of l) { const c = all(p); if (p.kind !== "fan") expect(c.length, p.text).toBeGreaterThan(5); expect(new Set(c.map((x) => x.h)).size).toBe(c.length); expect(new Set((p.thread ?? []).map((x: any) => x.t)).size).toBe((p.thread ?? []).length); for (const x of c) { expect(x.t).not.toMatch(/\{\w+\}|>>|undefined|null|NaN/); expect(famousBy.has(x.h) || folkBy.has(x.h) || !!x.a, x.h).toBe(true); } }
+    // Aufeinanderfolgende eigene Beiträge bekommen verschiedene Kommentare.
+    const own = l.filter((p) => p.own_post); for (let i = 1; i < own.length; i++) { const a = new Set(all(own[i - 1]).map((x) => x.t)); expect(all(own[i]).filter((x) => a.has(x.t)).length).toBeLessThan(3); } w.store.close();
+  });
+  it("bekannte Leute nennen nur eingetragene Zahlen und verschwinden mit dem gelöschten Ergebnis", () => {
+    const w = setup(); for (let i = 0; i < 6; i++) w.run("match.save", match({ date: addDays("2026-08-22", i * 7), goals: 3, gf: 4, ga: 1, rating: 9.7 })); const l = posts(w, "kind IN ('star','creator') AND source_type='match'"); expect(l.length).toBeGreaterThan(5);
+    for (const p of l) for (const [, a, b] of p.text.matchAll(/(\d+)\s?:\s?(\d+)/g)) expect([a, b]).toEqual(["4", "1"]);
+    for (const m of w.all("SELECT id FROM match WHERE career_id=?")) w.run("match.reset", { id: m.id }); expect(posts(w, "kind IN ('star','creator') AND source_type='match'")).toHaveLength(0); w.store.close();
+  });
+  it("wer angesprochen wird, antwortet selbst, und wiederholt sich dabei nicht", () => {
+    const w = setup(); w.run("time.week"); const p = posts(w, "kind IN ('star','creator')").at(-1)!, to = all(p)[0].h; const seen: string[] = []; for (let i = 0; i < 6; i++) w.run("social.reply", { id: p.id, text: `Hallo ${i}`, to });
+    const k = posts(w, `parent_id='${p.id}'`), back = k.filter((x) => x.handle === to); expect(back.length).toBeGreaterThan(2); for (const x of back) { expect(seen).not.toContain(x.text); seen.push(x.text); } expect(k.find((x) => x.own_post)!.text).toBe(`@${to} Hallo 0`);
+    w.run("social.like", { id: back[0]!.id }); expect(posts(w, `id='${back[0]!.id}'`)[0]!.liked).toBe(1); w.store.close();
+  });
+  it("ältere Spielstände bekommen Kommentare nachgereicht, der Feed wächst nicht ohne Ende", () => {
+    const w = setup(); w.run("time.week"); w.store.run("UPDATE social_post SET thread_json=NULL WHERE career_id=?", w.id); w.store.run("DELETE FROM story_flag WHERE career_id=? AND name='talk_v1'", w.id); w.run("time.day"); expect(posts(w, "thread_json IS NOT NULL").length).toBeGreaterThan(5);
+    const old = posts(w, "kind IN ('star','creator')")[0]!; w.run("social.like", { id: old.id }); for (let i = 0; i < 10; i++) w.run("time.to", { date: addDays(w.store.one("SELECT game_date d FROM career WHERE id=?", w.id)!.d, 30) }); expect(posts(w, `id='${old.id}'`)).toHaveLength(1); expect(posts(w, "kind IN ('star','creator') AND liked=0 AND date<'2026-08-01'")).toHaveLength(0); w.store.close();
+  }, 30_000);
 });

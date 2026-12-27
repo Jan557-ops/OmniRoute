@@ -4,6 +4,7 @@ import type { Row } from "../db/store.ts";
 import type { Ctx, Source } from "./context.ts";
 import { fill } from "./fmt.ts";
 import type { Rng } from "./rng.ts";
+import { discuss, famousAfterMatch } from "./social.ts";
 import { fresh } from "./voices.ts";
 
 /** Internationale Accounts im simulierten Feed: Vereine schreiben in ihrer Sprache, dazu große Fußballseiten.
@@ -53,8 +54,9 @@ const clubByName = (ctx: Ctx, n: string) => ctx.one("SELECT c.*, l.country FROM 
 const lang = (c?: Row) => CLUB[LANG[c?.country] ?? "en"];
 interface PostOpts { src?: Source; card?: Row; parent?: string }
 const add = (ctx: Ctx, kind: string, author: string, h: string, text: string, likes: number, club: string | null, o: PostOpts) => ctx.add("social_post", { date: ctx.date, author, handle: h, kind, text, likes: Math.round(likes), club_id: club, card: o.card ?? null, parent_id: o.parent, source_type: o.src?.type, source_id: o.src?.id });
-const clubPost = (ctx: Ctx, c: Row, text: string, rng: Rng, o: PostOpts = {}) => add(ctx, "club", c.name, handle(c.name), text, 60 * Math.exp((c.prestige ?? 40) * 0.083) * rng.range(0.5, 1.7), c.id, o);
-const pagePost = (ctx: Ctx, text: string, rng: Rng, o: PostOpts = {}, big = false) => { const [n, h, reach] = big ? MEDIA[0]! : rng.pick(MEDIA); return add(ctx, "media", n, h, text, reach * rng.range(0.4, 1.8), null, o); };
+const talked = (ctx: Ctx, p: Row) => { discuss(ctx, p.id); return p; };
+const clubPost = (ctx: Ctx, c: Row, text: string, rng: Rng, o: PostOpts = {}) => talked(ctx, add(ctx, "club", c.name, handle(c.name), text, 60 * Math.exp((c.prestige ?? 40) * 0.083) * rng.range(0.5, 1.7), c.id, o));
+const pagePost = (ctx: Ctx, text: string, rng: Rng, o: PostOpts = {}, big = false) => { const [n, h, reach] = big ? MEDIA[0]! : rng.pick(MEDIA); return talked(ctx, add(ctx, "media", n, h, text, reach * rng.range(0.4, 1.8), null, o)); };
 /** Kommentare aus aller Welt unter einem Beitrag: jede Person höchstens einmal, in ihrer Sprache. */
 export function worldReplies(ctx: Ctx, post: Row, n: number, rng: Rng, o: { src?: Source; photo?: boolean } = {}) {
   const me = ctx.self().name, last = me.split(" ").slice(1).join(" ") || me, left = [...WORLD_FANS];
@@ -81,12 +83,13 @@ export function worldAfterMatch(ctx: Ctx, m: Row) {
   }
   const star = played ? (m.goals > 3 ? PAGE.more : m.goals === 3 ? PAGE.three : m.goals === 2 ? PAGE.two : m.goals ? PAGE.one : m.assists >= 2 ? PAGE.assist : m.rating >= 8.8 ? PAGE.top : null) : null;
   const big = played && (m.goals >= 2 || m.assists >= 2 || m.rating >= 9);
-  if (star && (big || rng.chance(0.55))) { const p = pagePost(ctx, fill(fresh(ctx, "fans", star, rng), v), rng, { src, card: heroCard(m, own, me, comp) }, big); worldReplies(ctx, p, big ? 3 : 1, rng, { src }); }
+  if (star && (big || rng.chance(0.55))) pagePost(ctx, fill(fresh(ctx, "fans", star, rng), v), rng, { src, card: heroCard(m, own, me, comp) }, big);
   else if (own && !natl && rng.chance(0.35)) pagePost(ctx, fill(fresh(ctx, "fans", !ctx.isPlayer && res === "win" ? PAGE.coach : res === "win" ? PAGE.team : res === "loss" ? PAGE.lost : byComp(PAGE.drew, k?.type), rng), v), rng, { src, card });
   if (big && m.season_id === ctx.season.id && rng.chance(0.45)) {
     const ms = ctx.all("SELECT * FROM match WHERE career_id=? AND season_id=? AND status='played' AND team='club' AND competition_id NOT IN (SELECT id FROM competition WHERE type='friendly')", ctx.season.id), t = aggregate(ms as any, "player", ctx.all("SELECT * FROM baseline_stat WHERE career_id=? AND season_label=?", ctx.season.label) as any);
     if (t.goals >= 5 && !natl) pagePost(ctx, fill(fresh(ctx, "fans", PAGE.stat, rng), { ...v, g: t.goals, a: t.apps, as: t.assists }), rng, { src, card: { t: "player", name: me, big: String(t.goals), label: "GOALS", sub: `${t.apps} games · ${ctx.season.label}`, color1: mine.color1, color2: mine.color2 } });
   }
+  famousAfterMatch(ctx, m);
 }
 function heroCard(m: Row, own: Row | undefined, me: string, comp?: string): Row {
   const c = side(own, own?.name ?? "Team"), [big, label] = m.goals ? [String(m.goals), m.goals === 1 ? "GOAL" : "GOALS"] : m.assists >= 2 ? [String(m.assists), "ASSISTS"] : [String(m.rating ?? ""), "RATING"];
@@ -102,7 +105,7 @@ export function dailyWorld(ctx: Ctx) {
     return;
   }
   if (!rng.chance(0.38)) return;
-  if (rng.chance(0.55)) { const known = ctx.isPlayer && ctx.state().reputation > 45 && rng.chance(0.3); const p = pagePost(ctx, fill(fresh(ctx, "fans", known ? PAGE.watch : PAGE.idle, rng), { me, last }), rng); if (known) worldReplies(ctx, p, 2, rng); return; }
+  if (rng.chance(0.55)) { const known = ctx.isPlayer && ctx.state().reputation > 45 && rng.chance(0.3); pagePost(ctx, fill(fresh(ctx, "fans", known ? PAGE.watch : PAGE.idle, rng), { me, last }), rng); return; }
   const l = ctx.all("SELECT c.*, l.country FROM club c JOIN competition l ON l.id=c.league_id WHERE c.career_id=? AND c.prestige>=74 AND c.id<>? ORDER BY c.rowid", own?.id ?? "");
   if (l.length) { const c = rng.pick(l); clubPost(ctx, c, fresh(ctx, "fans", lang(c).idle, rng), rng); }
 }
