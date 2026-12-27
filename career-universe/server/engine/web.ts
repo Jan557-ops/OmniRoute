@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fitFor } from "./injury.ts";
 import { addDays, diffDays, fmtDate, isIsoDate } from "../../shared/dates.ts";
 import { airlineOf, DESTS, destOf, distance, type Dest, type Good, goodOf, MAX_AHEAD, MAX_NIGHTS, NO_BED, quote, RIDES, SELLER, siteOf, siteOfItem, type Stay, stayPrice, staysFor, type Who } from "../data/web.ts";
 import type { Row } from "../db/store.ts";
@@ -67,7 +68,7 @@ const MAIL: Record<string, string> = {
   emiratlos: "Verehrter Gast,\n\nwir sind selbst ein wenig sprachlos.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nEin heißes Tuch wartet bereits auf Sie. Bei Storno erstatten wir 60 Prozent und eine Dattel.\n\nEmiratlos",
   privatjetzt: "Hey,\n\nder Jet gehört euch.\n\n{dest}, {w}\nHin {dep} Uhr, zurück {home} Uhr\nPersonen: {n}\nBezahlt: {price}\n\nKommt, wann ihr wollt, wir fliegen eh erst los, wenn ihr da seid. Storno: 30 Prozent zurück, der Rest ist schon im Tank.\n\nPrivatJetzt",
 };
-const matchIn = (ctx: Ctx, from: string, to: string) => ctx.one("SELECT date, opponent FROM match WHERE career_id=? AND status='planned' AND date>=? AND date<=? ORDER BY date LIMIT 1", from, to);
+const matchIn = (ctx: Ctx, from: string, to: string) => fitFor(ctx, ctx.all("SELECT date, opponent FROM match WHERE career_id=? AND status='planned' AND date>=? AND date<=? ORDER BY date", from, to))[0];
 
 /* ───────── Unterkunft, Mietwagen, Storno ───────── */
 export function bookStay(ctx: Ctx, i: { trip: string; stay: string }): string {
@@ -165,7 +166,7 @@ export function webView(ctx: Ctx) {
   const o = originOf(ctx), people = ctx.all("SELECT p.*, r.sympathy, r.trust FROM person p LEFT JOIN relationship r ON r.person_id=p.id WHERE p.career_id=? AND p.active=1 AND p.role IN ('family','friend','teammate','agent') ORDER BY CASE p.role WHEN 'family' THEN 0 WHEN 'friend' THEN 1 WHEN 'agent' THEN 2 ELSE 3 END, r.sympathy DESC"), names = new Map(ctx.all("SELECT id, name FROM person WHERE career_id=?").map((p) => [p.id, p.name]));
   return {
     date: ctx.date, seed: webSeed(ctx), origin: o, balance: ctx.balance(), costPct: ctx.cfg.purchaseCostPct, adult: ctx.age() >= 18, km: Object.fromEntries(DESTS.map((d) => [d.id, distance(o, d)])), homes: ctx.all("SELECT dest, name FROM property WHERE career_id=? AND dest IS NOT NULL AND status='owned'"),
-    matches: ctx.all("SELECT date, opponent FROM match WHERE career_id=? AND status='planned' AND date>=? ORDER BY date", ctx.date), people: people.map((p) => ({ id: p.id, name: p.name, who: near(p), travel: canTravel(ctx, p) })),
+    matches: fitFor(ctx, ctx.all("SELECT date, opponent FROM match WHERE career_id=? AND status='planned' AND date>=? ORDER BY date", ctx.date)), people: people.map((p) => ({ id: p.id, name: p.name, who: near(p), travel: canTravel(ctx, p) })),
     trips: ctx.all("SELECT * FROM trip WHERE career_id=? ORDER BY status='done' OR status='cancelled', CASE WHEN status IN ('booked','away') THEN start_date END, start_date DESC LIMIT 40").map((t) => ({ ...t, with: t.people.map((x: string) => names.get(x) ?? "?"), refund: t.status === "booked" ? refundOf(ctx, t) : null })),
     properties: ctx.all("SELECT * FROM property WHERE career_id=? AND status='market' ORDER BY price").map((x) => ({ ...x, site: siteOfItem("property", x) })), vehicles: ctx.all("SELECT * FROM vehicle WHERE career_id=? AND status='market' ORDER BY price").map((x) => ({ ...x, site: siteOfItem("vehicle", x) })),
     orders: ctx.all("SELECT * FROM purchase WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 60").map((x) => ({ ...x, to: x.person_id ? names.get(x.person_id) : null })),

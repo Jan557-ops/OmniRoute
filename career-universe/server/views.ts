@@ -1,4 +1,5 @@
 import { schedule } from "./engine/schedule.ts";
+import { daysLeft, hurtNow, hurtOn, hurtSpans } from "./engine/injury.ts";
 import { openGames, scheduleOf } from "./engine/matches.ts";
 import { backView } from "./engine/goback.ts";
 import { teamView } from "./engine/team.ts";
@@ -55,13 +56,13 @@ function alerts(c: Ctx) {
 }
 function nextGame(c: Ctx) {
   const m = c.one("SELECT m.id, m.opponent, m.date, m.venue, m.venue_open, m.round, m.team, m.derby, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 1", c.date);
-  return m ? { ...m, big: weight(m.comp, m.type, m.round), days: diffDays(c.date, m.date) } : null;
+  return m ? { ...m, missed: !!hurtOn(c, m.date), big: weight(m.comp, m.type, m.round), days: diffDays(c.date, m.date) } : null;
 }
 function shell(c: Ctx) {
-  const club = c.club(), me = c.self();
+  const club = c.club(), me = c.self(), h = hurtNow(c);
   return {
     id: c.id, name: c.career.name, mode: c.career.mode, date: c.date, person: { id: me.id, name: me.name }, club: clubMini(club) ?? null, accent: c.career.settings?.accent ?? club?.color1 ?? null, season: { id: c.season.id, label: c.season.label, end: c.season.end_date, over: c.date >= c.season.end_date },
-    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c),
+    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c), injury: h ? { name: h.name, since: h.since, until: h.until, days: daysLeft(c, h) } : null,
     counts: {
       alerts: count(c, "SELECT COUNT(*) n FROM alert WHERE career_id=? AND seen=0"),
       story: count(c, "SELECT COUNT(*) n FROM event_instance WHERE career_id=? AND status='open'"), news: count(c, "SELECT COUNT(*) n FROM news WHERE career_id=? AND is_read=0"), messages: count(c, "SELECT COUNT(*) n FROM message WHERE career_id=? AND direction='in' AND is_read=0"),
@@ -101,7 +102,7 @@ function matchday(c: Ctx) {
     competitions: c.all("SELECT id,name,type FROM competition WHERE career_id=? ORDER BY type='league' DESC, name"), league: c.one("SELECT id,name FROM competition WHERE career_id=? AND id=?", c.season.league_id) ?? null,
     clubs: c.all("SELECT name, league_id FROM club WHERE career_id=? ORDER BY name"), standing: c.all("SELECT * FROM standing WHERE career_id=? AND season_id=? AND competition_id=? ORDER BY rank", c.season.id, c.season.league_id), season: { label: c.season.label, start: c.season.start_date, end: c.season.end_date }, date: c.date,
     squad: c.isPlayer ? [] : coach.squad(c).map((p) => ({ id: p.id, name: p.name, position: p.position, overall: p.overall, injury_until: p.injury_until })), lastLineup: last ? c.all("SELECT person_id, started, minutes, slot FROM match_player WHERE career_id=? AND match_id=?", last.id) : [],
-    tactics: c.isPlayer ? [] : c.all("SELECT id,name,formation,main FROM tactic WHERE career_id=? ORDER BY main DESC"), national: national(c)?.country ?? null, contract: c.contract() ?? null,
+    tactics: c.isPlayer ? [] : c.all("SELECT id,name,formation,main FROM tactic WHERE career_id=? ORDER BY main DESC"), national: national(c)?.country ?? null, contract: c.contract() ?? null, hurt: hurtSpans(c),
   };
 }
 function statistics(c: Ctx) {

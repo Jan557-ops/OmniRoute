@@ -74,10 +74,12 @@ function vars(ctx: Ctx, c: Record<string, string>): Record<string, string> {
 }
 
 export const monthlyEventChance = (ctx: Ctx) => ctx.cfg.eventsPerMonth * ctx.frequency;
+/** Ereignisse auf dem Platz, im Training oder um deine Form. Die pausieren, solange du verletzt bist. */
+const PITCH = new Set(["p_neglected_mate", "p_mentor", "p_rival_rises", "p_captain_vote", "p_prank", "p_penalty_dispute", "p_tactic_change", "p_coach_talk", "p_burnout", "p_scoring_drought", "p_hot_streak", "p_derby_hero", "p_nat_snub", "p_nat_first", "p_two_nations", "p_sponsor_renegotiate"]);
 export function eligible(ctx: Ctx, facts = storyFacts(ctx)): Template[] {
   const last = new Map(ctx.all("SELECT template_id, MAX(date) d FROM event_instance WHERE career_id=? GROUP BY template_id").map((r) => [r.template_id, r.d as string]));
   const planned = new Set(ctx.all("SELECT payload_json FROM scheduled WHERE career_id=? AND status='open' AND kind='event'").map((r) => r.payload.template));
-  return allTemplates(ctx).filter((t) => !t.chainOnly && (t.mode === "both" || t.mode === ctx.career.mode) && !planned.has(t.id) && !(last.has(t.id) && diffDays(last.get(t.id)!, ctx.date) < t.cooldownDays) && t.conditions.every((c) => evalCondition(c, facts, (n) => ctx.flag(n))));
+  return allTemplates(ctx).filter((t) => !t.chainOnly && !(facts.injured && PITCH.has(t.id)) && (t.mode === "both" || t.mode === ctx.career.mode) && !planned.has(t.id) && !(last.has(t.id) && diffDays(last.get(t.id)!, ctx.date) < t.cooldownDays) && t.conditions.every((c) => evalCondition(c, facts, (n) => ctx.flag(n))));
 }
 /** Tageswurf der Story-Engine: seltene, gewichtete Auswahl mit Mindestabstand – kein Dauerdrama. */
 export function rollStory(ctx: Ctx) {

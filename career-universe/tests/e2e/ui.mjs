@@ -1,5 +1,5 @@
 /** Oberflächentest im echten Browser. Aufruf: npm run build && npm run test:ui [-- ablauf|klicks]
- *  Einzeln: handy, trainer, internet, ereignisse, heimat, mannschaft, spielplan, datum, klicks-player, klicks-coach.
+ *  Einzeln: handy, trainer, internet, ereignisse, heimat, mannschaft, spielplan, datum, verletzt, klicks-player, klicks-coach.
  *  ablauf: legt Karrieren an und prüft die wichtigsten Wege samt Gerätewechsel, Foto, KI, PDF und Zeitmaschine.
  *  klicks: betätigt jede sichtbare Schaltfläche jeder Seite und meldet Fehler und wirkungslose Knöpfe. */
 import { execFileSync } from "node:child_process";
@@ -131,6 +131,21 @@ async function dateFlow() {
   await p.getByRole("button", { name: "Datum ändern", exact: true }).click(); await dlg.getByText("Weiter zurück geht es hier nicht.").waitFor(); ok(await dlg.getByRole("button", { name: "1 Woche zurück" }).isDisabled(), "Vor dem Protokoll ist Schluss"); await closeAll(p);
   await p.getByRole("button", { name: "Woche", exact: true }).click(); await p.waitForTimeout(500); await closeAll(p); await p.getByRole("button", { name: "Datum ändern", exact: true }).click(); const back = dlg.getByRole("button", { name: "1 Woche zurück" }); await back.waitFor(); await p.waitForTimeout(300); await back.click(); await dlg.getByRole("button", { name: /^Zurück zum/ }).click(); await p.waitForTimeout(600); ok(await day() === start, "Zurück klappt auch mehrfach"); await closeAll(p); await p.context().close();
 }
+/** Einmal verletzt gemeldet: Streifen, Kalender, Spielformular und Rückkehr. */
+async function hurtFlow() {
+  const p = await open(null, { width: 412, height: 860 }, "Verletzung"); await calm(p); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "player.json")); await p.locator("#inhalt").waitFor(); await closeAll(p);
+  const dlg = p.locator(DLG), shot = async (n) => { if (process.env.CU_SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: join(process.env.CU_SHOTS, `verletzt-${n}.png`) }); } }, shift = (iso, n) => { const d = new Date(`${iso}T00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }, wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await p.go("matchday"); const today = await p.fld("Datum").inputValue(); await p.fld("Datum").fill(shift(today, 2)); await p.fld("Gegner").fill("Hamburger SV"); await p.btn("Spiel eintragen").click(); await p.toast("Spiel gegen Hamburger SV geplant.");
+  await p.go("dashboard"); await p.btn("Ich bin verletzt").click(); await dlg.getByLabel("Was ist es?").fill("Verstauchter Knöchel"); await dlg.getByRole("button", { name: "2 Wochen" }).click(); await shot("eintragen"); await dlg.getByRole("button", { name: "Verletzung speichern" }).click(); await p.toast(/Du fällst bis zum/); await closeAll(p);
+  await p.getByText("noch 14 Tage").first().waitFor(); ok(!(await p.btn("Ich bin verletzt").count()), "Kein zweites Eintragen nötig"); ok(await wide(), "Streifen passt aufs Handy"); await shot("cockpit");
+  await p.go("smartphone?app=kalender"); await p.locator("#inhalt").getByText("Reha", { exact: true }).first().waitFor(); await shot("kalender");
+  await p.go("matchday"); await p.getByRole("button", { name: /Hamburger SV/ }).first().click(); await p.getByRole("radio", { name: "Ergebnis eintragen" }).click(); await p.getByText("Ohne dich.").waitFor(); ok(!(await p.fld("Minuten").count()), "Formular fragt nur nach dem Ergebnis"); await shot("spiel");
+  await p.btn("Ich habe doch gespielt").click(); ok(await p.fld("Minuten").inputValue() === "90", "Doch gespielt öffnet die eigenen Werte"); await p.btn("Doch nicht gespielt").click();
+  for (const i of [0, 0, 1]) await p.getByRole("button", { name: /erhöhen$/ }).nth(i).click(); await p.btn("Spieltag speichern").click(); await p.toast(/2:1 gegen Hamburger SV/); await p.waitForTimeout(400); await closeAll(p); await p.getByText("noch 12 Tage").first().waitFor(); await p.go("dashboard"); await p.getByText("Letzte fünf Spiele").waitFor(); ok(/2:1\s*Hamburger SV\s*kein Einsatz/.test(await p.locator("#inhalt").innerText()), "Spiel zählt ohne Einsatz");
+  await p.go("smartphone"); await shot("chats"); await p.btn("Ändern").click(); await dlg.getByLabel("Tage bis zur Rückkehr").fill("5"); await dlg.getByRole("button", { name: "Änderung speichern" }).click(); await p.toast(/neue Prognose/); await p.getByText("noch 5 Tage").first().waitFor();
+  await p.btn("Ändern").click(); await dlg.getByRole("button", { name: "Ich bin wieder fit" }).click(); await p.toast("Du bist wieder fit"); await p.waitForTimeout(300); await closeAll(p); ok(!(await p.getByText(/^noch \d+ Tage/).count()), "Streifen ist weg");
+  await p.go("matchday"); await p.fld("Gegner").waitFor(); await p.getByRole("radio", { name: "Schon gespielt" }).click(); await p.getByLabel("Verletzt", { exact: true }).check(); await p.fld("Ausfall in Tagen").waitFor(); await shot("im-spiel"); await p.stored(); await p.context().close();
+}
 /** Echter Spielplan in einer alten Saison und Trikottausch ohne Ergebnis. */
 async function pastFlow() {
   const p = await open(null, { width: 412, height: 860 }, "Alte Saison"); await calm(p); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "union.json")); await p.locator("#inhalt").waitFor(); await closeAll(p); const dlg = p.locator(DLG), shot = async (n) => { if (process.env.CU_SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: join(process.env.CU_SHOTS, `alt-${n}.png`) }); } };
@@ -166,7 +181,7 @@ async function crawl(mode, pages, n) {
   }
   await p.context().close();
 }
-const jobs = []; const flows = { handy: playerFlow, trainer: coachFlow, internet: webFlow, ereignisse: eventFlow, heimat: homeFlow, mannschaft: teamFlow, spielplan: pastFlow, datum: dateFlow }; for (const [n, f] of Object.entries(flows)) if (!only || only === "ablauf" || only === n) jobs.push(f());
+const jobs = []; const flows = { handy: playerFlow, trainer: coachFlow, internet: webFlow, ereignisse: eventFlow, heimat: homeFlow, mannschaft: teamFlow, spielplan: pastFlow, datum: dateFlow, verletzt: hurtFlow }; for (const [n, f] of Object.entries(flows)) if (!only || only === "ablauf" || only === n) jobs.push(f());
 for (const m of ["player", "coach"]) if (!only || only === "klicks" || only === `klicks-${m}`) { const l = PAGES[m]; for (let i = 0; i < 3; i++) jobs.push(crawl(m, l.filter((_x, j) => j % 3 === i), i)); }
 for (const j of jobs) j.catch(() => {});
 for (const r of await Promise.allSettled(jobs)) if (r.status === "rejected") errors.push(String(r.reason?.stack ?? r.reason).slice(0, 700));

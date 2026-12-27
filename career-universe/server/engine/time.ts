@@ -6,7 +6,8 @@ import { hasInsurance, monthEndFinance, refreshMarkets } from "./finance.ts";
 import { createInterview, dailyInterviews, previewInterview } from "./interviews.ts";
 import { cancelTrip, dailyTrips } from "./web.ts";
 import { monthlyMarketDrift } from "./market.ts";
-import { matchdayNote, resultTask } from "./matches.ts";
+import { hurtOn, hurtSpans } from "./injury.ts";
+import { backInTeam, matchdayNote, resultTask } from "./matches.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
@@ -24,8 +25,9 @@ export function processDay(ctx: Ctx) {
   const d = ctx.date, s = ctx.state();
   dailyContracts(ctx);
   if (s.injury_until && s.injury_until <= d) {
+    const since = ctx.isPlayer ? hurtSpans(ctx).findLast((x) => x.until === s.injury_until)?.since : undefined;
     ctx.save("persona_state", s.id, { injury: null, injury_until: null, fitness: clamp(s.fitness + (hasInsurance(ctx, "health") ? 8 : 0), 0, 100) });
-    ctx.note("health", "Du bist wieder fit", "dashboard");
+    backInTeam(ctx, { since: since ?? d });
   }
   if (s.fitness < 96) ctx.save("persona_state", s.id, { fitness: clamp(s.fitness + 1.35, 0, 96) });
   clearClashes(ctx);
@@ -102,7 +104,7 @@ export function attend(ctx: Ctx, id: string, yes: boolean): string {
 }
 function dailyMatches(ctx: Ctx) {
   const next = ctx.one("SELECT * FROM match WHERE career_id=? AND status='planned' AND team='club' AND date>? ORDER BY date LIMIT 1", ctx.date);
-  if (next && diffDays(ctx.date, next.date) === 2) {
+  if (next && diffDays(ctx.date, next.date) === 2 && !hurtOn(ctx, next.date)) { // Verletzt gibt es keinen Vorbericht mit dir.
     const first = ctx.flag("first_match_pending");
     if (first && first === ctx.career.club_id) { createInterview(ctx, "first_match", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A" } }); ctx.setFlag("first_match_pending", null); }
     else if (next.derby) createInterview(ctx, "derby", { facts: { opp: next.opponent, home: next.venue === "H", away: next.venue === "A", derby: true } });

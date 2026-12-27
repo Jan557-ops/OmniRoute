@@ -46,7 +46,7 @@ export function matchNews(ctx: Ctx, m: Row, info: { comp: string; club: string; 
     else if (bad) headline = V(rng, "{last} findet gegen {opp} nicht ins Spiel", "Schwieriger Abend für {last}");
     else headline = res === "W" ? "{club} schlägt {opp} {s}" : res === "D" ? "{club} und {opp} teilen die Punkte" : "{club} unterliegt {opp} {s}";
     const facts = [`${m.minutes} Minuten`, m.goals ? `${m.goals} ${m.goals === 1 ? "Tor" : "Tore"}` : "", m.assists ? `${m.assists} ${m.assists === 1 ? "Vorlage" : "Vorlagen"}` : "", m.rating ? `Note ${v.r}` : ""].filter(Boolean).join(", ");
-    p2 = `Die Bilanz von {me}: ${facts}. ` + (good ? V(rng, "In dieser Form führt an {last} kaum ein Weg vorbei.", "Die Leistung unterstreicht die Ansprüche von {last}.") : bad ? V(rng, "Für {last} geht es nun darum, schnell eine Antwort zu geben.", "Auch solche Tage gehören dazu; der nächste Auftritt wird genau beobachtet werden.") : V(rng, "Ein solider Auftritt, ohne die ganz großen Ausschläge.", "{last} erfüllte die Aufgabe unaufgeregt."));
+    p2 = `Die Bilanz von {me}: ${facts}. ` + (good ? V(rng, "In dieser Form führt an {last} kaum ein Weg vorbei.", "Die Leistung unterstreicht die Ansprüche von {last}.") : bad ? V(rng, "Für {last} geht es nun darum, schnell eine Antwort zu geben.", "Auch solche Tage gehören dazu; der nächste Auftritt wird genau beobachtet werden.") : V(rng, "Ein solider Auftritt, ohne die ganz großen Ausschläge.", "{last} erfüllte die Aufgabe unaufgeregt.")) + (m.injury && m.injury_days ? ` Danach kam die schlechte Nachricht: ${m.injury}. {last} fällt voraussichtlich ${m.injury_days} Tage aus.` : "");
   } else {
     headline = res === "W" ? (diff >= 3 ? "{club} überrollt {opp}" : V(rng, "{club} schlägt {opp} {s}", "{last}s Plan geht auf: {s} gegen {opp}")) : res === "L" ? (diff >= 3 ? "Debakel für {club} gegen {opp}" : V(rng, "{club} verliert gegen {opp}", "{last} mit {club} ohne Punkte gegen {opp}")) : "{club} kommt gegen {opp} nicht über ein {s} hinaus";
     if (diff >= 3) imp = 2;
@@ -69,6 +69,7 @@ export function matchSocial(ctx: Ctx, m: Row, club: string) {
   const win = m.gf > m.ga, loss = m.gf < m.ga;
   let pool: string[] = [];
   if (ctx.isPlayer && m.minutes) {
+    if (m.injury && m.injury_days) pool.push("Gute Besserung, {last}. Komm stark zurück!", "Sieg oder nicht, mir macht gerade nur die Verletzung von {last} Sorgen.", "Ohne {last} werden das lange Wochen. Gute Besserung!");
     if (m.goals >= 2) pool.push("{last} war heute nicht zu halten. Einfach nur genießen.", "Mehrfachtorschütze {last}. Rahmt das Trikot ein.", "{last} schon wieder. Mir gehen die Worte aus.", "Kann bitte jemand {last} zudecken, dem ist heute heiß.", "Mein Sohn will jetzt ein {last}-Trikot. Danke auch, teuer.", "{opp} träumt heute Nacht von {last}.");
     else if (m.goals) pool.push("{last} trifft, wenn es darauf ankommt!", "Tor {last}. Mehr muss ich nicht sagen.", "Und wer war’s? {last}. Natürlich.", "Hab {last} vor dem Anpfiff getippt. Screenshot auf Anfrage.", "Typisches {last}-Tor.");
     if (m.rating >= 8) pool.push("Beste Leistung auf dem Platz: {last}.", "Wer {last} heute kritisiert, hat ein anderes Spiel gesehen.", "{last} war heute überall.", "Was {last} heute für Wege gegangen ist, sieht im Fernsehen keiner.", "Ohne {last} geht das heute anders aus.");

@@ -1,7 +1,7 @@
 import type { Row } from "./db/store.ts";
 import { fmtDate, weekday } from "../shared/dates.ts";
 import { Ctx } from "./engine/context.ts";
-import { matchLine } from "./engine/fixtures.ts";
+import { hurtLine, matchLine } from "./engine/fixtures.ts";
 import { homeLines, homeOf, withoutRetired } from "./engine/homes.ts";
 import { together } from "./engine/outings.ts";
 import { planLine } from "./engine/schedule.ts";
@@ -63,7 +63,7 @@ export function chatTurn(c: Ctx, p: Row, text: string, facts: string, note = "")
   const last = c.one("SELECT * FROM match WHERE career_id=? AND status='played' AND date>=date(?,'-3 day') AND date<=? ORDER BY date DESC LIMIT 1", c.date, c.date);
   const game = last ? `${last.date === c.date ? "Heute" : fmtDate(last.date)}: ${last.gf}:${last.ga} ${last.venue === "A" ? "bei" : "gegen"} ${last.opponent}${c.isPlayer && last.goals ? `, ${last.goals === 1 ? "ein Tor" : `${last.goals} Tore`} von ${me}` : ""}.` : "";
   const mood = (rel?.trust ?? 50) > 68 ? "eng" : (rel?.trust ?? 50) > 38 ? "normal" : "angespannt";
-  const situation = [`Heute ist ${DAYS[weekday(c.date) - 1]}, ${fmtDate(c.date)}.`, matchLine(c), near ? `${me} spielt oder arbeitet bei ${c.club()?.name ?? "keinem Verein"}.` : "", ...homeLines(c, p), `Euer Verhältnis ist gerade ${mood}.`, around.length ? `Aus dem Umfeld kennst du: ${around.join(", ")}.` : "", near || v === "mate" || v === "agent" ? together(c, p) : planLine(c, me), mem.length ? `Woran du dich erinnerst: ${mem.join("; ")}.` : "", game && last!.date !== c.date ? `Nur falls danach gefragt wird: ${game}` : ""].filter(Boolean).join("\n");
+  const situation = [`Heute ist ${DAYS[weekday(c.date) - 1]}, ${fmtDate(c.date)}.`, hurtLine(c), matchLine(c), near ? `${me} spielt oder arbeitet bei ${c.club()?.name ?? "keinem Verein"}.` : "", ...homeLines(c, p), `Euer Verhältnis ist gerade ${mood}.`, around.length ? `Aus dem Umfeld kennst du: ${around.join(", ")}.` : "", near || v === "mate" || v === "agent" ? together(c, p) : planLine(c, me), mem.length ? `Woran du dich erinnerst: ${mem.join("; ")}.` : "", game && last!.date !== c.date ? `Nur falls danach gefragt wird: ${game}` : ""].filter(Boolean).join("\n");
   return {
     earlier,
     system: `Du bist ${p.name} und schreibst am Handy mit ${me}.${bio ? ` Zu dir: ${bio}.` : ""} ${WHO[v]} ${habits(c, p, v)}\n\n${BASE}\n\n${EXAMPLES}\n\n${LIMITS}`,

@@ -46,7 +46,7 @@ export function dailyMoment(ctx: Ctx) {
 }
 /** Direkt nach dem Abpfiff: Tauschangebot bei besonderen Spielen, sonst manchmal eine Szene am Rand. */
 export function matchMoment(ctx: Ctx, m: Row, comp: Row) {
-  if (m.date !== ctx.date || m.revision || comp.type === "friendly" || (ctx.isPlayer && !m.minutes) || !ctx.cfg.momentsPerWeek) return;
+  if (m.date !== ctx.date || m.revision || comp.type === "friendly" || (ctx.isPlayer && (!m.minutes || (m.injury && m.injury_days))) || !ctx.cfg.momentsPerWeek) return;
   const src = { type: "match", id: m.id }, rng = ctx.rng("aftermatch", m.id), big = weight(comp.name, comp.type, m.round), price = jerseyPrice(ctx, m, "swap");
   if (ctx.isPlayer && m.team === "club") {
     const last = ctx.one("SELECT MAX(date) d FROM moment WHERE career_id=? AND key='trikot'")?.d, rival = ctx.one("SELECT prestige FROM club WHERE career_id=? AND name=? COLLATE NOCASE", m.opponent)?.prestige ?? 0;

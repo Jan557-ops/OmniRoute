@@ -1,10 +1,10 @@
 import type { Row } from "../db/store.ts";
-import { addDays } from "../../shared/dates.ts";
+import { fmtDate } from "../../shared/dates.ts";
 import { isFinal, normRound, split, typeOf, weight } from "../../shared/rounds.ts";
 import { aggregate, outcome } from "../../shared/stats.ts";
 import { SQUAD_ROLES } from "../../shared/constants.ts";
 import { clamp, Ctx, revertSource, UserError } from "./context.ts";
-import { activeDeals, book, hasInsurance, income, recordMetrics } from "./finance.ts";
+import { activeDeals, book, income, recordMetrics } from "./finance.ts";
 import { compLevel, marketValueDelta } from "./market.ts";
 import { matchNews, matchSocial } from "./media.ts";
 import { worldAfterMatch } from "./world.ts";
@@ -14,6 +14,8 @@ import { dropJerseys } from "./jerseys.ts";
 import { matchMoment } from "./moments.ts";
 import { addAward, sameTitle } from "./season.ts";
 import { matchInterview } from "./interviews.ts";
+import { type Hurt, forgetEntry, hurtEffects, hurtNow, hurtOn, setFit, setInjury, syncInjury } from "./injury.ts";
+import { fitAgain, hurtNews } from "./hurt-talk.ts";
 import { money } from "./fmt.ts";
 import { type Schedule, SCHEDULES } from "../data/schedules.ts";
 
@@ -64,12 +66,25 @@ export function updateFixture(ctx: Ctx, i: Row): Row {
   if (moved && now) { revertSource(ctx, "fixture", m.id); ctx.closeTasks(`match:${m.id}`); fixtureNews(ctx, [m.id]); if (i.date <= ctx.date) resultTask(ctx, ctx.get("match", m.id)); }
   return m;
 }
-export const resultTask = (ctx: Ctx, m: Row) => ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });
+export const resultTask = (ctx: Ctx, m: Row) => ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: hurtOn(ctx, m.date) ? "Du fehlst verletzt. Simuliere das Spiel in EA FC und trag nur das Ergebnis ein." : "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });
 /** Morgens am Spieltag. Bei großen Spielen geht dafür ein Fenster auf. */
 export function matchdayNote(ctx: Ctx, m: Row) {
-  const c = ctx.get("competition", m.competition_id), big = weight(c.name, c.type, m.round), stage = split(m.round).name;
+  const c = ctx.get("competition", m.competition_id), big = weight(c.name, c.type, m.round), stage = split(m.round).name, h = hurtOn(ctx, m.date), vs = `${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`;
+  if (h) { ctx.note("matchday", `${big >= 2 && stage ? stage : "Spieltag"} ohne dich: ${vs}`, `matchday?id=${m.id}`, { level: 2, detail: `${stageOf({ comp: c.name, round: m.round })}. Du bist noch bis zum ${fmtDate(h.until)} verletzt (${h.name}). Simuliere das Spiel in EA FC und trag nur das Ergebnis ein.`, src: { type: "fixture", id: m.id } }); return; }
   ctx.note("matchday", big >= 2 && stage ? `${stage === "Finale" ? "Heute ist das Finale" : `Heute ist ${stage}`} ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}` : `Heute ist Spieltag: ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`, `matchday?id=${m.id}`, { level: big >= 2 ? 3 : 2, detail: `${stageOf({ comp: c.name, round: m.round })}. Spiel es in EA FC und trag danach das Ergebnis ein.`, src: { type: "fixture", id: m.id } });
 }
+/** Verletzung von Hand eintragen, die Prognose ändern oder dich wieder fit melden. Das heutige Spiel stellt sich sofort darauf ein. */
+export function reportInjury(ctx: Ctx, i: { injury: string; days: number }) {
+  const isNew = setInjury(ctx, i.injury, i.days); refreshToday(ctx);
+  if (isNew) { for (const x of ctx.all("SELECT id FROM interview WHERE career_id=? AND status='open' AND kind IN ('preview','derby')")) ctx.save("interview", x.id, { status: "expired", summary: "Der Termin wurde wegen deiner Verletzung abgesagt." }); hurtNews(ctx, hurtNow(ctx)!); }
+}
+export function reportFit(ctx: Ctx) { const h = hurtNow(ctx); setFit(ctx); refreshToday(ctx); backInTeam(ctx, h!); }
+export function backInTeam(ctx: Ctx, h: Pick<Hurt, "since">) { ctx.note("health", "Du bist wieder fit", "dashboard", { level: 2, detail: "Ab jetzt trainierst und spielst du wieder normal mit." }); fitAgain(ctx, h.since); }
+function refreshToday(ctx: Ctx) {
+  for (const m of ctx.all("SELECT * FROM match WHERE career_id=? AND status='planned' AND date=?", ctx.date)) { ctx.closeTasks(`match:${m.id}`); ctx.store.run("DELETE FROM alert WHERE career_id=? AND source_type='fixture' AND source_id=?", ctx.id, m.id); resultTask(ctx, m); matchdayNote(ctx, m); }
+}
+/** Verletzt und keine Minuten angegeben (Foto, Import, Formular): Dann warst du nicht dabei. */
+const absent = (ctx: Ctx, i: Row): Row => (ctx.isPlayer && i.minutes == null && !i.goals && !i.assists && !i.rating && hurtOn(ctx, i.date, i.id) ? { ...i, minutes: 0, started: false } : i);
 function validate(ctx: Ctx, i: Row, m?: Row): Row {
   const s = seasonFor(ctx, i.date, m);
   if (ctx.isPlayer) {
@@ -85,7 +100,8 @@ function validate(ctx: Ctx, i: Row, m?: Row): Row {
   }
   return s;
 }
-export function saveMatch(ctx: Ctx, i: Row): Row {
+export function saveMatch(ctx: Ctx, input: Row): Row {
+  const i = absent(ctx, input);
   const existing = i.id ? ctx.get("match", i.id, "Begegnung") : undefined, s = validate(ctx, i, existing);
   if (existing?.status === "played") return editMatch(ctx, existing, i);
   if (!existing && ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND status='played'", i.date, i.team ?? "club")) throw new UserError("Für diesen Tag ist bereits ein Spiel gespeichert. Bearbeite die vorhandene Begegnung.");
@@ -98,6 +114,8 @@ export function saveMatch(ctx: Ctx, i: Row): Row {
   ctx.store.run("DELETE FROM alert WHERE career_id=? AND source_type='fixture' AND source_id=?", ctx.id, id);
   ctx.feed = ctx.feed.filter((f) => f.kind !== "matchday");
   const m = ctx.get("match", id);
+  if (ctx.isPlayer && m.injury && m.injury_days) forgetEntry(ctx, m.date);
+  syncInjury(ctx);
   if (s.id === ctx.season.id) applyMatch(ctx, m); // Nachträge aus früheren Saisons zählen nur für Statistik und Vitrine, heute bewegt das niemanden mehr.
   return m;
 }
@@ -112,13 +130,12 @@ function editMatch(ctx: Ctx, m: Row, i: Row): Row {
   ctx.save("match", m.id, { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, revision: m.revision + 1 });
   setLineup(ctx, m.id, i.lineup);
   const next = ctx.get("match", m.id);
+  if (ctx.isPlayer && next.injury && next.injury_days) forgetEntry(ctx, next.date);
+  syncInjury(ctx);
   if (live) applyMatch(ctx, next);
   return next;
 }
-function undoMatchEffects(ctx: Ctx, m: Row) {
-  revertSource(ctx, "match", m.id);
-  if (m.injury_days) ctx.save("persona_state", ctx.state().id, { injury: null, injury_until: null });
-}
+const undoMatchEffects = (ctx: Ctx, m: Row) => revertSource(ctx, "match", m.id);
 /** Setzt einen Spieltag zurück: Ergebnis und alle Folgen verschwinden, die Begegnung bleibt optional als Termin bestehen. */
 export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
   const m = ctx.get("match", id, "Begegnung");
@@ -135,6 +152,7 @@ export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
     revertSource(ctx, "fixture", id);
     ctx.store.run("DELETE FROM match WHERE id=?", id);
   }
+  syncInjury(ctx);
   recordMetrics(ctx);
 }
 
@@ -199,7 +217,7 @@ function applyMatch(ctx: Ctx, m: Row) {
       ctx.adjust("marketValue", mv, `Leistung beim ${why}`, src);
       if (Math.abs(mv) > 0) ctx.note("market", `Marktwert ${mv > 0 ? "+" : "−"}${money(Math.abs(mv))}`, "statistik");
       bonuses(ctx, m, res);
-    } else if (!friendly && !m.injury) ctx.adjust("morale", -1.5, `Ohne Einsatz beim ${why}`, src);
+    } else if (!friendly && !hurtOn(ctx, m.date)) ctx.adjust("morale", -1.5, `Ohne Einsatz beim ${why}`, src);
     ctx.adjust("fitness", -(m.minutes ?? 0) / 14, `Belastung ${m.minutes ?? 0} Minuten`, src);
   } else if (!friendly) {
     const expect = clamp(((club?.level ?? 72) + (m.venue === "H" ? 2 : m.venue === "A" ? -2 : 0) - opponentLevel(ctx, m)) / 12, -1, 1);
@@ -221,17 +239,7 @@ function applyMatch(ctx: Ctx, m: Row) {
     bonuses(ctx, m, res);
   }
   if (m.formation) for (const t of ctx.all("SELECT id,familiarity FROM tactic WHERE career_id=? AND formation=?", m.formation)) ctx.save("tactic", t.id, { familiarity: clamp(t.familiarity + 2.5 * (1 - t.familiarity / 110), 0, 100) });
-  if (m.injury && m.injury_days) {
-    const until = addDays(m.date, m.injury_days);
-    ctx.save("persona_state", ctx.state().id, { injury: m.injury, injury_until: until });
-    ctx.adjust("morale", -Math.min(8, 2 + m.injury_days / 15), `Verletzung: ${m.injury}`, src);
-    ctx.note("health", `${m.injury}: Du fällst etwa ${m.injury_days} Tage aus`, "dashboard", { level: m.injury_days >= 28 ? 3 : 2, src });
-    if (m.injury_days >= 28) {
-      ctx.chronicle("injury", `Verletzung: ${m.injury}`, `Ausfall etwa ${m.injury_days} Tage nach dem ${why}.`, { importance: 2, date: m.date, src });
-      const c = ctx.contract();
-      if (c && hasInsurance(ctx, "disability")) income(ctx, { amount: c.wage * 4.33 * 0.1 * Math.floor(m.injury_days / 7), category: "insurance_payout", text: `Versicherungsleistung (${m.injury})`, key: `insurance:${m.id}`, src });
-    }
-  }
+  if (ctx.isPlayer && m.injury && m.injury_days) hurtEffects(ctx, hurtOn(ctx, m.date, m.id) ?? hurtNow(ctx, m.id), { name: m.injury, date: m.date, days: m.injury_days, src, key: m.id, after: why });
   matchNews(ctx, m, { comp: comp.name, club: club?.name ?? "Mannschaft", records: recs });
   if (!friendly) { matchSocial(ctx, m, club?.name ?? "Mannschaft"); worldAfterMatch(ctx, m); finale(ctx, m, comp, club?.name); matchMessages(ctx, m); matchInterview(ctx, m, recs); }
   for (const r of recs) ctx.note("milestone", r, "chronik", { src, detail: why, level: /^(Länderspieldebüt|Erste)|^\d{3}\./.test(r) && !m.revision ? 3 : 2 });

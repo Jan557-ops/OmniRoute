@@ -16,7 +16,7 @@ describe("Terminplan", () => {
   it("leitet Training, Reise und freie Tage aus den Spielen ab", () => {
     const l = planDays("2026-09-07", 14, { club: true, matches: [{ date: "2026-09-12", opponent: "A", venue: "A" }, { date: "2026-09-19", opponent: "B", venue: "H" }] }), kind = (d: string) => l.find((x) => x.date === d)!.kind;
     expect(kind("2026-09-08")).toBe("double"); expect(kind("2026-09-11")).toBe("travel"); expect(kind("2026-09-12")).toBe("match"); expect(kind("2026-09-13")).toBe("recovery"); expect(kind("2026-09-14")).toBe("free"); expect(kind("2026-09-18")).toBe("final"); expect(missedTraining(l.slice(0, 5))).toBe(6);
-    const hurt = planDays("2026-09-07", 3, { club: true, matches: [], injuredUntil: "2026-09-09" }); expect(hurt.map((x) => x.kind)).toEqual(["rehab", "rehab", "training"]);
+    const hurt = planDays("2026-09-07", 3, { club: true, matches: [], hurt: [{ from: "2026-09-07", until: "2026-09-09" }] }); expect(hurt.map((x) => x.kind)).toEqual(["rehab", "rehab", "training"]);
   });
   it("versteht, welcher Tag gemeint ist", () => { const t = "2026-09-09"; /* Mittwoch */ expect(dayMeant("morgen kino?", t)).toBe("2026-09-10"); expect(dayMeant("guten morgen", t)).toBe(t); expect(dayMeant("übermorgen essen", t)).toBe("2026-09-11"); expect(dayMeant("am freitag was machen", t)).toBe("2026-09-11"); expect(dayMeant("am wochenende", t)).toBe("2026-09-12"); });
   it("sperrt Unternehmungen an Spiel- und Reisetagen", () => {

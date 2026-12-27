@@ -1,6 +1,6 @@
 import type { Talk } from "./smalltalk.ts";
 /** Nachrichten, die zum Terminplan passen. {opp} Gegner, {time} Uhrzeit, {day} Wochentag des nächsten freien Tags. */
-export type PlanMood = "home" | "away" | "travel" | "final" | "training" | "double" | "recovery" | "free" | "vacation" | "rehab" | "busy";
+export type PlanMood = "home" | "away" | "travel" | "final" | "training" | "double" | "recovery" | "free" | "vacation" | "rehab" | "watch" | "busy";
 const s = (t: string, a: [string, string], b: [string, string], plan?: Talk["plan"]): Talk => ({ t, a, b, plan });
 export const PLANTALK: Record<"partner" | "parent" | "sibling" | "friend" | "family" | "mate", Partial<Record<PlanMood, Talk[]>>> = {
   partner: {

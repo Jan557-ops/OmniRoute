@@ -1,8 +1,8 @@
 import type { PlanKind } from "./outings.ts";
 /** Was enge Kontakte von sich aus schreiben. Kleiner Alltag, kein Fußballkommentar, keine großen Wendungen.
  *  Aufbau: Nachricht, zwei mögliche Antworten samt Reaktion, dazu optional ein Vorschlag (öffnet die Auswahl im Chat) und wann es passt. */
-/** match und away meinen das Spiel morgen, gone: heute nicht zu Hause, today: heute Spiel, work: morgen Training, duty: heute Training, clear: die nächsten vier Tage kein Spiel. */
-export interface Moment { month: number; weekday: number; match: boolean; away: boolean; gone?: boolean; today?: boolean; work?: boolean; duty?: boolean; clear?: boolean }
+/** match und away meinen das Spiel morgen, gone: heute nicht zu Hause, today: heute Spiel, work: morgen Training, duty: heute Training, clear: die nächsten vier Tage kein Spiel, hurt: verletzt. */
+export interface Moment { month: number; weekday: number; match: boolean; away: boolean; gone?: boolean; today?: boolean; work?: boolean; duty?: boolean; clear?: boolean; hurt?: boolean }
 export interface Talk { t: string; a: [string, string]; b: [string, string]; plan?: PlanKind; when?: (m: Moment) => boolean }
 const say = (t: string, a: [string, string], b: [string, string], o: { plan?: PlanKind; when?: Talk["when"] } = {}): Talk => ({ t, a, b, ...o });
 const winter = (m: Moment) => m.month >= 11 || m.month <= 2, summer = (m: Moment) => m.month >= 6 && m.month <= 8, spring = (m: Moment) => m.month >= 3 && m.month <= 5, autumn = (m: Moment) => m.month >= 9 && m.month <= 11, monday = (m: Moment) => m.weekday === 1, weekend = (m: Moment) => m.weekday >= 5, before = (m: Moment) => m.match, away = (m: Moment) => m.match && m.away, free = (m: Moment) => !m.match && !m.gone && !m.today, home = (m: Moment) => !m.gone, work = (m: Moment) => !!m.work, duty = (m: Moment) => !!m.duty && !m.gone, clear = (m: Moment) => !!m.clear;
@@ -223,3 +223,5 @@ export const AFTER_OUTING: Record<string, string[]> = {
   parent: ["Das war gestern ein schöner Tag.", "Ich habe heute allen davon erzählt."],
   near: ["war gut gestern, müssen wir wiederholen", "ich bin noch fertig von gestern 😂", "Gestern war stark. Nächstes Mal such ich aus", "Du hast übrigens deinen Schal vergessen. Oder das war meiner"],
 };
+/** Alltagstexte, die davon ausgehen, dass du trainierst oder spielst. Verletzt passen sie nicht. */
+export const ACTIVE_TALK = /training|sprint|kabine|muskelkater|kreisspiel|\btreff\b|fährst du morgen|beine weh|frische luft/i;

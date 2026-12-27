@@ -87,7 +87,7 @@ export function createInterview(ctx: Ctx, kind: string, o: { facts?: Row; src?: 
 }
 export function matchInterview(ctx: Ctx, m: Row, recs: string[]) {
   if (m.team !== "club") return;
-  if (ctx.isPlayer && !m.minutes) return;
+  if (ctx.isPlayer && (!m.minutes || (m.injury && m.injury_days))) return; // Wer sich gerade verletzt hat, steht nicht vor der Kamera.
   const rng = ctx.rng("pressroom", m.id, m.revision), src = { type: "match", id: m.id }, comp = ctx.one("SELECT name, type FROM competition WHERE career_id=? AND id=?", m.competition_id);
   const p = (ctx.cfg.interviewChancePct / 100) * (ctx.isPlayer ? 1 : 1.3), goals = m.goals ?? 0, result = (["loss", "draw", "win"] as const)[outcome(m as any) + 1]!; // Elfmeterschießen zählt mit
   const f = { matchId: m.id, result, opp: m.opponent, s: `${m.gf}:${m.ga}`, gf: m.gf, ga: m.ga, goals, assists: m.assists ?? 0, goalsText: goals === 1 ? "einen Treffer" : `${word(goals)} Tore`, goalsWord: word(goals), goalsWordCap: cap(word(goals)), hat: goals === 3 ? "Dreierpack" : `${cap(word(goals))} Tore`, rating: m.rating, margin: m.gf - m.ga, minutes: m.minutes, started: m.started, motm: !!m.motm, yellow: m.yellow ?? 0, red: m.red ?? 0, captain: !!m.captain, derby: !!m.derby, home: m.venue === "H", away: m.venue === "A", comp: comp?.name, league: comp?.type === "league", cup: comp?.type !== "league", formation: m.formation };

@@ -2,6 +2,7 @@ import type { Row } from "../db/store.ts";
 import { fmtDate } from "../../shared/dates.ts";
 import { isFinal, split } from "../../shared/rounds.ts";
 import { outcome } from "../../shared/stats.ts";
+import { HURT_ADVICE } from "../data/hurt.ts";
 import { FINALE } from "../data/plan.ts";
 import { Ctx, UserError, type Source } from "./context.ts";
 import { fill } from "./fmt.ts";
@@ -11,6 +12,8 @@ import { applyEffects } from "./effects.ts";
 import { askedPlan, dayFull, heard, inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
 import type { PlanKind } from "../data/outings.ts";
 import { abroad } from "./homes.ts";
+import { backText, hurtAfterMatch, hurtFinale, hurtNews } from "./hurt-talk.ts";
+import { hurtNow, hurtOn } from "./injury.ts";
 import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, JOKE, JOKED, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
 
 export interface Option { id: string; label: string; effects?: string[]; reply?: string; memory?: [string, number] }
@@ -33,7 +36,12 @@ function finaleMessages(ctx: Ctx, m: Row, won: boolean) {
 export function matchMessages(ctx: Ctx, m: Row) {
   const rng = ctx.rng("chat", m.id, m.revision), src = { type: "match", id: m.id };
   const first = ctx.self().name.split(" ")[0], comp = ctx.get("competition", m.competition_id);
-  if (isFinal(comp.name, comp.type, m.round) && !split(m.round).leg) return finaleMessages(ctx, m, outcome(m as any) > 0);
+  // Verletzt gefehlt oder gerade verletzt: Dann geht es um dich und nicht um deine Leistung.
+  const out = ctx.isPlayer && !m.minutes ? hurtOn(ctx, m.date) : undefined, fell = ctx.isPlayer && m.minutes && m.injury && m.injury_days ? hurtNow(ctx) : undefined, final = isFinal(comp.name, comp.type, m.round) && !split(m.round).leg;
+  if (final && (out ?? fell)) return hurtFinale(ctx, (out ?? fell)!, outcome(m as any) > 0, rng, src);
+  if (fell) return hurtNews(ctx, fell, src);
+  if (out) return hurtAfterMatch(ctx, m, out, rng, src);
+  if (final) return finaleMessages(ctx, m, outcome(m as any) > 0);
   if (ctx.isPlayer) {
     if (m.team === "national") return;
     const coach = ctx.person("coach"), r = m.rating ?? 6.5;
@@ -62,16 +70,17 @@ export function matchMessages(ctx: Ctx, m: Row) {
 }
 
 /* ───────── Vom Nutzer begonnene Gespräche ───────── */
-type Topic = { id: string; label: string; roles: string[]; mode?: string; effects: string[]; reply: (c: Ctx, p: Row) => string; memory?: [string, number]; good?: (c: Ctx, p: Row) => boolean; bad?: { effects: string[]; reply: string } };
+type Topic = { id: string; label: string; roles: string[]; mode?: string; /** Nur gesund oder nur verletzt sinnvoll. */ when?: "fit" | "hurt"; effects: string[]; reply: (c: Ctx, p: Row) => string; memory?: [string, number]; good?: (c: Ctx, p: Row) => boolean; bad?: { effects: string[]; reply: string } };
 const say = (c: Ctx, p: Row, pool: string[], k: string) => fresh(c, p, pool, c.rng("say", k, p.id, c.date, c.one("SELECT COUNT(*) n FROM message WHERE career_id=? AND person_id=?", p.id)!.n));
 const TOPICS: Topic[] = [
-  { id: "minutes", label: "Ich will mehr spielen.", roles: ["coach"], mode: "player", effects: ["trust.p+2", "respect.p+2"], good: (c, p) => (formOf(c) ?? 6) >= 7.1 && p.trust > 40, reply: () => "Hast du dir verdient. Ich plan mit dir.", bad: { effects: ["trust.p-2"], reply: "Dann musst du mir mehr anbieten. Verschenken tu ich nichts." }, memory: ["wollte mehr Einsatzzeit", 0] },
+  { id: "minutes", label: "Ich will mehr spielen.", roles: ["coach"], mode: "player", when: "fit", effects: ["trust.p+2", "respect.p+2"], good: (c, p) => (formOf(c) ?? 6) >= 7.1 && p.trust > 40, reply: () => "Hast du dir verdient. Ich plan mit dir.", bad: { effects: ["trust.p-2"], reply: "Dann musst du mir mehr anbieten. Verschenken tu ich nichts." }, memory: ["wollte mehr Einsatzzeit", 0] },
   { id: "role", label: "Wie siehst du meine Rolle?", roles: ["coach", "national_coach"], mode: "player", effects: ["trust.p+1"], reply: (_c, p) => (p.trust > 70 ? "Du bist gesetzt. Mach dir da keinen Kopf." : p.trust > 45 ? "Du bist nah dran. Ich will das jetzt über Wochen sehen, nicht nur ein Spiel." : "Ehrlich? Im Moment bist du bei mir nicht vorne dran.") },
-  { id: "extra", label: "Kann ich extra trainieren?", roles: ["coach"], mode: "player", effects: ["respect.p+2", "fitness-1", "trust.p+1"], reply: () => "Zwanzig Minuten nach dem Training, mehr nicht. Ich brauch dich am Wochenende." },
+  { id: "extra", label: "Kann ich extra trainieren?", roles: ["coach"], mode: "player", when: "fit", effects: ["respect.p+2", "fitness-1", "trust.p+1"], reply: () => "Zwanzig Minuten nach dem Training, mehr nicht. Ich brauch dich am Wochenende." },
+  { id: "back", label: "Wann bin ich wieder dabei?", roles: ["coach"], mode: "player", when: "hurt", effects: ["trust.p+1"], reply: (c, p) => backText(c, p, hurtNow(c)!) },
   { id: "market", label: "Tut sich was auf dem Markt?", roles: ["agent"], effects: ["trust.p+1"], reply: (c) => { const i = c.all("SELECT cl.name, t.stage FROM transfer_interest t JOIN club cl ON cl.id=t.club_id WHERE t.career_id=? AND t.stage<>'cold' ORDER BY t.score DESC LIMIT 3"); return i.length ? `${i.map((x) => x.name).join(", ")}. Mehr als Gerede ist das aber noch nicht.` : "Gerade nichts. Stört mich auch nicht, wir haben keine Eile."; } },
   { id: "renew", label: "Redest du mal mit dem Verein wegen meinem Vertrag?", roles: ["agent"], effects: ["trust.p+1", "flag.renewal_wish=1"], reply: () => "Mach ich. Stoß es im Transferzentrum unter „Vertrag“ an, ich sitz dann mit am Tisch." },
   { id: "thanks", label: "Danke dir für alles.", roles: ["agent", "coach", "teammate", "family", "friend", "staff", "board", "national_coach", "director", "squad"], effects: ["sympathy.p+2"], reply: (c, p) => say(c, p, pickFor(THANKS, voiceOf(p)), "thanks") },
-  { id: "advice", label: "Was würdest du an meiner Stelle machen?", roles: ["agent", "family", "friend", "teammate", "staff"], effects: ["trust.p+2"], reply: (c, p) => { const f = formOf(c); return say(c, p, ADVICE[f == null ? "new" : f >= 7.4 ? "hot" : f < 6.5 ? "cold" : "mid"][group(voiceOf(p)) === "near" ? "near" : "work"], "advice"); } },
+  { id: "advice", label: "Was würdest du an meiner Stelle machen?", roles: ["agent", "family", "friend", "teammate", "staff"], effects: ["trust.p+2"], reply: (c, p) => { const f = formOf(c); return say(c, p, hurtNow(c) ? HURT_ADVICE[group(voiceOf(p)) === "near" ? "near" : "work"] : ADVICE[f == null ? "new" : f >= 7.4 ? "hot" : f < 6.5 ? "cold" : "mid"][group(voiceOf(p)) === "near" ? "near" : "work"], "advice"); } },
   { id: "meet", label: "Lust, was zu machen?", roles: ["family", "friend", "teammate"], effects: ["sympathy.p+4", "morale+1"], reply: (c, p) => dayFull(c, p, "ausgehen", "heute")?.text ?? say(c, p, pickFor(MEET, voiceOf(p)), "meet") },
   { id: "feedback", label: "Was kann ich besser machen?", roles: ["teammate", "staff", "director"], effects: ["respect.p+2"], reply: (c) => (c.isPlayer ? "Red mehr auf dem Platz. Wenn du laut bist, ziehen die anderen mit." : "Sag früher, warum du was entscheidest. Dann meckert auch keiner.") },
   { id: "budget", label: "Ich benötige mehr Mittel für den Kader.", roles: ["board"], mode: "coach", effects: ["board-1", "trust.p-1"], reply: () => "Bringen Sie mir einen konkreten Vorschlag. Im Modul „Vorstand“ können Sie eine Budgetverhandlung beantragen." },
@@ -82,7 +91,8 @@ const TOPICS: Topic[] = [
   { id: "demand", label: "Ich erwarte mehr von dir.", roles: ["squad"], mode: "coach", effects: ["respect.p+2", "playerMorale.p-2"], good: (_c, p) => p.professionalism >= 50, reply: () => "Ok. Kommt nicht wieder vor.", bad: { effects: ["trust.p-3", "playerMorale.p-5"], reply: "Vielleicht sollten Sie erst mal auf die anderen schauen." } },
   { id: "partner", label: "Wie läuft die Zusammenarbeit aus Ihrer Sicht?", roles: ["sponsor"], effects: ["trust.p+2"], reply: () => "Professionell. Wir freuen uns, wenn die vereinbarten Beiträge pünktlich kommen." },
 ];
-export const topicsFor = (ctx: Ctx, p: Row) => TOPICS.filter((t) => t.roles.includes(p.role) && (!t.mode || t.mode === ctx.career.mode)).map((t) => ({ id: t.id, label: t.label }));
+const fitting = (t: Topic, hurt: boolean) => !t.when || (t.when === "hurt") === hurt;
+export const topicsFor = (ctx: Ctx, p: Row, hurt = !!hurtNow(ctx)) => TOPICS.filter((t) => t.roles.includes(p.role) && (!t.mode || t.mode === ctx.career.mode) && fitting(t, hurt)).map((t) => ({ id: t.id, label: t.label }));
 
 function recall(ctx: Ctx, p: Row): string {
   if (group(voiceOf(p)) === "formal") return "";
@@ -116,6 +126,7 @@ export function startTopic(ctx: Ctx, personId: string, topicId: string): string 
   const p = { ...ctx.get("person", personId, "Person"), ...ctx.relation(personId), id: personId } as Row;
   const t = TOPICS.find((x) => x.id === topicId && x.roles.includes(p.role));
   if (!t) throw new UserError("Dieses Gesprächsthema passt nicht zu der Person.");
+  if (!fitting(t, !!hurtNow(ctx))) throw new UserError(t.when === "fit" ? "Du bist gerade verletzt. Das geht erst, wenn du wieder fit bist." : "Du bist gar nicht verletzt.");
   ctx.add("message", { channel: "chat", person_id: p.id, direction: "out", date: ctx.date, text: t.label, is_read: 1 });
   const last = ctx.one("SELECT date FROM decision WHERE career_id=? AND area='Gespräch' AND ref_id=? AND title=? ORDER BY date DESC LIMIT 1", p.id, t.label)?.date;
   const repeated = last && Date.parse(ctx.date) - Date.parse(last) < 21 * 86400000;
@@ -146,10 +157,11 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   return reply;
 }
 function questionReply(ctx: Ctx, p: Row, text: string): string {
+  const h = hurtNow(ctx); if (h && p.role === "coach" && /\bwann\b|einsatz|spielzeit|startelf|bank|wieder (dabei|fit|spielen)/i.test(text)) return backText(ctx, p, h);
   const by = (re: RegExp, id: string) => (re.test(text) ? TOPICS.find((t) => t.id === id && t.roles.includes(p.role)) : undefined);
   const t = by(/einsatz|spielzeit|startelf|bank/i, "role") ?? by(/wechsel|transfer|angebot|markt|verein/i, "market") ?? by(/zufrieden|entwicklung|stehe/i, "vision") ?? by(/rat|soll ich|meinst du/i, "advice") ?? by(/besser|verbessern|fehlt/i, "feedback");
   if (t) return t.reply(ctx, p);
   const next = ctx.one("SELECT opponent,date FROM match WHERE career_id=? AND status='planned' AND date>=? ORDER BY date LIMIT 1", ctx.date);
-  if (/nächst|gegner|spiel/i.test(text) && next) return fill("{o}, am {d}.", { d: fmtDate(next.date), o: next.opponent });
+  if (/nächst|gegner|spiel/i.test(text) && next) return fill(hurtOn(ctx, next.date) ? "{o}, am {d}. Aber ohne dich, du bist noch verletzt." : "{o}, am {d}.", { d: fmtDate(next.date), o: next.opponent });
   return say(ctx, p, DUNNO[group(voiceOf(p))], "dunno");
 }

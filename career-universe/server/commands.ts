@@ -17,7 +17,7 @@ import { answerQuestion, declineInterview } from "./engine/interviews.ts";
 import { anchorFor, fairValue } from "./engine/market.ts";
 import { fixtureNews } from "./engine/fixtures.ts";
 import { takeJersey } from "./engine/jerseys.ts";
-import { competitionId, loadSchedule, planMatch, resetMatch, saveMatch, updateFixture } from "./engine/matches.ts";
+import { competitionId, loadSchedule, planMatch, reportFit, reportInjury, resetMatch, saveMatch, updateFixture } from "./engine/matches.ts";
 import { answerMoment } from "./engine/moments.ts";
 import { publish, userPost } from "./engine/media.ts";
 import { replyTo } from "./engine/social.ts";
@@ -59,6 +59,8 @@ export const COMMANDS: Record<string, Def> = {
   "match.reset": def(z.object({ id, keep: z.boolean().default(true) }), (_i) => "Spieltag zurückgesetzt", (c, i) => resetMatch(c, i.id, i.keep)),
   "match.plan_tactic": def(z.object({ match_id: id, tactic_id: id.nullish(), approach: text(60), focus: z.string().max(400).nullish(), lineup: z.array(id).max(11).default([]) }), () => "Matchplan gespeichert", (c, i) => { only(c, "coach"); c.get("match", i.match_id); const e = c.one("SELECT id FROM match_plan WHERE career_id=? AND match_id=?", i.match_id), d = { tactic_id: i.tactic_id ?? null, approach: i.approach, focus: i.focus ?? null, lineup: i.lineup }; if (e) c.save("match_plan", e.id, d); else c.add("match_plan", { match_id: i.match_id, ...d }); }),
   "standing.save": def(z.object({ competition_id: id, rows: z.array(z.object({ team: text(80), rank: z.number().int().min(1).max(60), played: z.number().int().min(0).default(0), won: z.number().int().min(0).default(0), drawn: z.number().int().min(0).default(0), lost: z.number().int().min(0).default(0), gf: z.number().int().min(0).default(0), ga: z.number().int().min(0).default(0), points: z.number().int().min(-20).default(0) })).max(60) }), () => "Tabelle aktualisiert", (c, i) => { c.get("competition", i.competition_id); c.store.run("DELETE FROM standing WHERE career_id=? AND season_id=? AND competition_id=?", c.id, c.season.id, i.competition_id); for (const r of i.rows) c.add("standing", { ...r, season_id: c.season.id, competition_id: i.competition_id, updated: c.date }); }),
+  "health.injury": def(z.object({ injury: text(80, 2), days: z.number().int().min(1).max(500) }), (i) => `Verletzung eingetragen: ${i.injury}`, (c, i) => { only(c, "player"); reportInjury(c, i); }),
+  "health.fit": def(none, () => "Wieder fit gemeldet", (c) => { only(c, "player"); reportFit(c); }),
   /* Meldungen und kleine Entscheidungen */
   "alert.seen": def(z.object({ ids: z.array(id).max(200).optional() }), () => "Meldungen gelesen", (c, i) => { if (!i.ids) c.store.run("UPDATE alert SET seen=1 WHERE career_id=? AND seen=0", c.id); else for (const x of i.ids) c.store.run("UPDATE alert SET seen=1 WHERE career_id=? AND id=?", c.id, x); }, { quiet: true }),
   "moment.answer": def(z.object({ id, choice: z.number().int().min(0).max(3) }), () => "Kleine Entscheidung", (c, i) => answerMoment(c, i.id, i.choice)),
