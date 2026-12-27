@@ -7,6 +7,7 @@ import { boardRisk, clubState, currentRank, objectiveProgress, squad } from "./e
 import { activeAgent, activeDeals, assets } from "./engine/finance.ts";
 import { money } from "./engine/fmt.ts";
 import { formOf } from "./engine/market.ts";
+import { matchLine } from "./engine/fixtures.ts";
 import { STAGES } from "./engine/transfers.ts";
 import { CAST_SPECS, FACTS } from "./story/schema.ts";
 
@@ -23,7 +24,7 @@ export function careerContext(c: Ctx) {
     datum: c.date, saison: c.season.label, modus: c.isPlayer ? "Spieler" : "Trainer", person: { name: me.name, alter: c.age(), nationalitaet: me.nationality, position: p?.position ?? null, gesamtbewertung: p?.overall ?? null, marktwert: p?.market_value ?? null, marktwert_quelle: p?.mv_source === "ingame" ? "aus EA FC, danach simuliert fortgeschrieben" : p?.market_value ? "geschätzt" : null },
     verein: club ? { name: club.name, liga: c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name, platz: currentRank(c) } : null, vertrag: k ? { gehalt_woche: k.wage, bis: k.end_date, art: k.kind, ausstiegsklausel: k.release_clause, klasse: cls(k.info_class) } : null,
     zustand: { reputation: Math.round(st.reputation), medienbild: Math.round(st.media), fans: Math.round(st.fans), moral: Math.round(st.morale), fitness: Math.round(st.fitness), follower: st.followers, verletzung: st.injury ? `${st.injury} bis ${st.injury_until}` : null, form_letzte_5: formOf(c) },
-    saisonbilanz: season, karrierebilanz: total, letzte_spiele: q(8), naechste_spiele: c.all("SELECT date, opponent, venue FROM match WHERE career_id=? AND status='planned' AND date>=? ORDER BY date LIMIT 5", c.date),
+    saisonbilanz: season, karrierebilanz: total, letzte_spiele: q(8), spieltag: matchLine(c), naechste_spiele: c.all("SELECT m.date, m.opponent, m.venue, m.round, c.name comp FROM match m JOIN competition c ON c.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 5", c.date),
     finanzen: { konto: a.cash, vermoegen: a.total, sponsoren: activeDeals(c).map((d) => ({ name: d.name, monatlich: d.monthly, bis: d.end_date })) }, berater: ag ? { name: ag.name, stil: ag.style, vertrauen: Math.round(c.relation(ag.id)?.trust ?? 50) } : null,
     beziehungen: c.people("coach", "agent", "board", "family", "friend", "teammate", "national_coach", "staff").map((x) => ({ name: x.name, rolle: ROLE_LABEL[x.role], vertrauen: Math.round(x.trust ?? 50), sympathie: Math.round(x.sympathy ?? 50), erinnerung: c.one("SELECT text FROM memory WHERE career_id=? AND person_id=? ORDER BY date DESC, rowid DESC LIMIT 1", x.id)?.text ?? null })),
     transfers: { interesse: c.all("SELECT t.stage, t.credibility, cl.name FROM transfer_interest t JOIN club cl ON cl.id=t.club_id WHERE t.career_id=? AND t.stage<>'cold' ORDER BY t.score DESC LIMIT 6").map((t) => ({ verein: t.name, stufe: STAGES[t.stage]?.label, klasse: "Simuliert" })), angebote: c.all("SELECT o.*, cl.name FROM transfer_offer o JOIN club cl ON cl.id=o.club_id WHERE o.career_id=? AND o.status IN ('open','negotiating','interview','agreed')").map((o) => ({ verein: o.name, art: o.kind, status: o.status, gehalt: o.terms.wage, herkunft: o.origin === "ingame" ? "Bestätigt (EA FC)" : "Simuliert" })) },
@@ -35,7 +36,7 @@ export function careerContext(c: Ctx) {
 export type CareerContext = ReturnType<typeof careerContext>;
 /** Jede Rolle sieht nur, was sie in der Welt wissen könnte. */
 export function roleContext(c: Ctx, role: string): Row {
-  const x = careerContext(c), base = { datum: x.datum, saison: x.saison, modus: x.modus, person: x.person, verein: x.verein };
+  const x = careerContext(c), base = { datum: x.datum, spieltag: x.spieltag, saison: x.saison, modus: x.modus, person: x.person, verein: x.verein };
   const sport = { saisonbilanz: x.saisonbilanz, letzte_spiele: x.letzte_spiele, naechste_spiele: x.naechste_spiele, form: x.zustand.form_letzte_5, verletzung: x.zustand.verletzung };
   const pub = { reputation: x.zustand.reputation, medienbild: x.zustand.medienbild, fans: x.zustand.fans };
   const t = x.trainer;

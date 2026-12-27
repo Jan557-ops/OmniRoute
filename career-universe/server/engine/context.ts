@@ -18,13 +18,17 @@ export const STATE_METRICS = ["reputation", "media", "fans", "morale", "fitness"
 export const REL_METRICS = ["trust", "sympathy", "respect", "loyalty"] as const;
 export type RelMetric = (typeof REL_METRICS)[number];
 
+/** 0 nur kurz einblenden, 1 Randnotiz, 2 normal, 3 wichtig. */
+export type Level = 0 | 1 | 2 | 3;
+const LEVEL: Record<string, Level> = { market: 0, travel: 1, finance: 3, season: 3, birthday: 3, contract: 3, board: 3 };
+
 export class Ctx {
   store: Store;
   career: Row;
   season: Row;
   cfg: RealismConfig;
   /** Kurzmeldungen, die nach einer Aktion als „Das ist passiert“ angezeigt werden. */
-  feed: { kind: string; text: string; link?: string }[] = [];
+  feed: { kind: string; text: string; link?: string; level?: number }[] = [];
   private seq: number;
 
   constructor(store: Store, careerId: string) {
@@ -143,7 +147,12 @@ export class Ctx {
     if (m) this.save("metric", m.id, { value });
     else this.add("metric", { name, value, date });
   }
-  note(kind: string, text: string, link?: string) { this.feed.push({ kind, text, link }); }
+  /** Meldet etwas: als kurze Einblendung und in der Hinweisliste. Stufe 3 springt als Fenster auf, 0 wird nicht aufgehoben. */
+  note(kind: string, text: string, link?: string, o: { level?: Level; detail?: string; src?: Source } = {}) {
+    const level = o.level ?? LEVEL[kind] ?? 2;
+    this.feed.push({ kind, text, link, level });
+    if (level) this.add("alert", { date: this.date, level, kind, title: text, text: o.detail, link, source_type: o.src?.type, source_id: o.src?.id });
+  }
   task(title: string, o: { detail?: string; due?: string; link?: string; dedupe?: string; src?: Source } = {}) {
     if (o.dedupe && this.one("SELECT id FROM task WHERE career_id=? AND dedupe=? AND status='open'", o.dedupe)) return;
     this.add("task", { title, detail: o.detail, due: o.due, link: o.link, dedupe: o.dedupe, created: this.date, source_type: o.src?.type, source_id: o.src?.id });
@@ -181,7 +190,8 @@ export function revertSource(ctx: Ctx, type: string, id: string) {
       ctx.save("persona_state", s.id, { [e.target]: e.target === "followers" ? Math.max(0, Math.round(s.followers - e.delta)) : clamp(s[e.target] - e.delta, 0, 100) });
     }
   }
-  for (const t of ["effect_log", "news", "social_post", "message", "chronicle", "memory", "task", "scheduled", "award"]) ctx.store.run(`DELETE FROM ${t} WHERE career_id=? AND source_type=? AND source_id=?`, ctx.id, type, id);
+  for (const a of ctx.all("SELECT id FROM award WHERE career_id=? AND source_type=? AND source_id=?", type, id)) revertSource(ctx, "award", a.id);
+  for (const t of ["alert", "effect_log", "news", "social_post", "message", "chronicle", "memory", "task", "scheduled", "award"]) ctx.store.run(`DELETE FROM ${t} WHERE career_id=? AND source_type=? AND source_id=?`, ctx.id, type, id);
   // Ausgelöste Ereignisse samt ihrer eigenen Folgen zurücknehmen – aufgehobene Ursachen dürfen nicht weiterwirken.
   for (const e of ctx.all("SELECT id FROM event_instance WHERE career_id=? AND source_type=? AND source_id=?", type, id)) {
     revertSource(ctx, "event", e.id);

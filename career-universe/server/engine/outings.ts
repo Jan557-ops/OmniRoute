@@ -2,7 +2,7 @@ import { z } from "zod";
 import { addDays, ageAt, diffDays, fmtDate, isIsoDate, weekday } from "../../shared/dates.ts";
 import { OUTINGS, type Outing, type PlanKind } from "../data/outings.ts";
 import { AFTER_OUTING, SILENCE, SMALLTALK, type Moment, type Talk } from "../data/smalltalk.ts";
-import { ASKTRAINING, CLASH, DAYFITS, DAYFULL, HEARD, PLANTALK, UNDERSTANDING } from "../data/plan.ts";
+import { ASKTRAINING, BIGTALK, CLASH, DAYFITS, DAYFULL, HEARD, PLANTALK, UNDERSTANDING } from "../data/plan.ts";
 import { destOf } from "../data/web.ts";
 import { blockedBy, type Day, dayMeant, dayText, works } from "../../shared/schedule.ts";
 import type { Row } from "../db/store.ts";
@@ -75,7 +75,7 @@ export function askedPlan(ctx: Ctx, p: Row, text: string): string | null {
   const next = /\bwann\b.{0,24}\b(spiel(e|en|t)?|match)\b|\bnächste[sn]? spiel\b/i.test(text) && !/\bgewonnen|verloren|gewinn/i.test(text);
   if (!talks(p) || !next && !/\bhab(e|en)? (ich|wir)\b.{0,24}\b(training|frei|spiel|was vor|termin)|\bwas (steht|hab ich).{0,16}\b(an|heute|morgen|vor)\b/i.test(text)) return null;
   const days = schedule(ctx, ctx.date, 21), day = next ? days.find((d) => d.kind === "match" && !d.played) : days.find((d) => d.date === dayMeant(text, ctx.date)); if (!day) return null; const date = day.date;
-  const w = dayWord(ctx.date, date), plan = `${w[0]!.toUpperCase()}${w.slice(1)} ${day.kind === "free" ? "hast du frei" : day.kind === "vacation" ? "hast du Urlaub" : day.kind === "match" ? `spielst du ${day.label.replace("Spiel ", "")}` : day.kind === "trip" ? `bist du in ${day.dest}` : `hast du ${dayText(day)}`}`;
+  const w = dayWord(ctx.date, date), plan = `${w[0]!.toUpperCase()}${w.slice(1)} ${day.kind === "free" ? "hast du frei" : day.kind === "vacation" ? "hast du Urlaub" : day.kind === "match" ? `spielst du ${day.label.replace("Spiel ", "")}${day.big ? `, ${day.round}` : ""}` : day.kind === "trip" ? `bist du in ${day.dest}` : `hast du ${dayText(day)}`}`;
   return fill(fresh(ctx, p, ASKTRAINING[near(p)]![works(day.kind) || day.kind === "match" ? "yes" : "no"], ctx.rng("asked", p.id, date)), { plan });
 }
 const suits = (ctx: Ctx, p: Row, date: string): string[] => { const d = schedule(ctx, date, 1)[0]!, k = d.kind === "match" ? (d.played ? null : "match") : d.kind === "training" || d.kind === "recovery" ? "training" : d.kind === "free" || d.kind === "vacation" ? "free" : null; return k ? DAYFITS[near(p)]![k] : []; };
@@ -139,8 +139,8 @@ const RATE: Record<string, number> = { partner: 0.85, parent: 0.17, sibling: 0.2
 const ABOUT: Partial<Record<Day["kind"], number>> = { match: 1, travel: 0.8, final: 0.65, training: 0.32, double: 0.55, recovery: 0.45, free: 0.5, vacation: 0.3, rehab: 0.5 };
 const ON_PITCH = /schuh|\btor\b|trikot|tunnel|beine|getroffen|schwitz|pudding|einheit|zweimal|laufen|rennen/i;
 /** Texte zum Tagesplan, die diese Person seit vier Monaten nicht benutzt hat. */
-function dayTalk(ctx: Ctx, p: Row, v: string, mood: string | undefined, vars: Record<string, string | undefined>): Talk[] {
-  const l = (mood && PLANTALK[v as keyof typeof PLANTALK]?.[mood as "home"]) || []; if (!l.length) return [];
+function dayTalk(ctx: Ctx, p: Row, v: string, mood: string | undefined, vars: Record<string, string | undefined>, big?: "day" | "eve"): Talk[] {
+  const l = (big ? BIGTALK[v as keyof typeof BIGTALK]?.[big] : mood && PLANTALK[v as keyof typeof PLANTALK]?.[mood as "home"]) || []; if (!l.length) return [];
   const said = ctx.all("SELECT text t FROM message WHERE career_id=? AND person_id=? AND direction='in' AND date>=?", p.id, addDays(ctx.date, -120)).map((x) => x.t as string);
   return l.filter((t) => { const all = [t.t, ...t.a, ...t.b].join(" "); return !(all.match(/\{(\w+)\}/g) ?? []).some((k) => !vars[k.slice(1, -1)]) && (ctx.isPlayer || !ON_PITCH.test(all)) && !said.some((x) => pattern(t.t).test(x)); });
 }
@@ -148,7 +148,7 @@ function dayTalk(ctx: Ctx, p: Row, v: string, mood: string | undefined, vars: Re
 export function dailyNear(ctx: Ctx) {
   const days = schedule(ctx, ctx.date, 9), today = days[0]!, next = ctx.one("SELECT opponent, venue FROM match WHERE career_id=? AND status='planned' AND date=? LIMIT 1", addDays(ctx.date, 1)), rest = nextFree(days, ctx.date), rush = crowded(ctx), mood = moodOf(today), gone = today.kind === "travel" || today.kind === "trip" || (today.kind === "match" && !!today.away);
   const m: Moment = { month: Number(ctx.date.slice(5, 7)), weekday: weekday(ctx.date), match: !!next, away: next?.venue === "A", gone, today: today.kind === "match", work: works(days[1]!.kind), duty: works(today.kind), clear: !days.slice(0, 5).some((d) => d.kind === "match") };
-  const trip = awayOn(ctx, ctx.date), base = { opp: today.opp ?? next?.opponent, time: today.time, day: rest && dayName(rest.date) };
+  const trip = awayOn(ctx, ctx.date), base = { opp: today.opp ?? next?.opponent, time: today.time, day: rest && dayName(rest.date), round: today.round }, big = today.big && !today.played ? (today.kind === "match" ? "day" : "eve") as "day" | "eve" : undefined;
   for (const p of ctx.people("family", "friend", "teammate")) {
     if (trip?.people.includes(p.id)) continue; // Wer neben dir sitzt, schreibt dir nicht.
     const v = voiceOf(p), pool = SMALLTALK[v as keyof typeof SMALLTALK]; if (!pool) continue;
@@ -159,7 +159,8 @@ export function dailyNear(ctx: Ctx) {
     if (went) { deliver(ctx, p, fresh(ctx, p, AFTER_OUTING[key]!, rng), { options: [{ id: "a", label: "Fand ich auch", effects: ["sympathy.p+1"], reply: v === "partner" ? "❤️" : v === "parent" ? "Bis ganz bald." : "👊" }] }); continue; }
     if (waiting >= limit) { if (waiting < limit + 2 && diffDays(l[0]!.date, ctx.date) >= 14) deliver(ctx, p, fresh(ctx, p, rush ? UNDERSTANDING[key] ?? SILENCE[key]! : SILENCE[key]!, rng), { options: [{ id: "a", label: "Sorry, war viel los", effects: ["sympathy.p+1"], reply: v === "parent" ? "Schon gut. Schön, dass du schreibst." : "Schon ok. Schön, dass du noch lebst" }] }); continue; }
     // Zuerst zählt, was heute bei dir ansteht. Nur wenn dazu alles gesagt ist oder der Tag nichts hergibt, geht es um den Alltag.
-    const about = rng.chance(ABOUT[today.kind] ?? 0) || (rush && rng.chance(0.2)) ? dayTalk(ctx, p, v, rush && today.kind !== "match" && rng.chance(0.35) ? "busy" : mood, base) : [];
+    const grand = big && rng.chance(0.85) ? dayTalk(ctx, p, v, mood, base, big) : [];
+    const about = grand.length ? grand : rng.chance(ABOUT[today.kind] ?? 0) || (rush && rng.chance(0.2)) ? dayTalk(ctx, p, v, rush && today.kind !== "match" && rng.chance(0.35) ? "busy" : mood, base) : [];
     const fits = about.length ? about : pool.filter((t) => (!t.when || t.when(m)) && !(t.plan && t.plan !== "trip" && blockedBy(today, { id: "", kind: t.plan })));
     const text = fresh(ctx, p, fits.map((t) => t.t), rng), t = fits.find((x) => x.t === text)!, ask = t.plan && inMood(p) ? t.plan : undefined, say = (x: string) => fill(x, { ...base, opp: base.opp });
     const said = ctx.one("SELECT MAX(date) d FROM message WHERE career_id=? AND person_id=? AND direction='in' AND text=?", p.id, say(t.t))?.d; if (said && diffDays(said, ctx.date) < 300) continue; // Lieber still als zweimal dasselbe.

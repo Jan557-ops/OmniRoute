@@ -15,7 +15,10 @@ import * as coach from "./engine/coach.ts";
 import { book, buyAsset, closeAccountCheck, income, sellAsset, toggleInsurance } from "./engine/finance.ts";
 import { answerQuestion, declineInterview } from "./engine/interviews.ts";
 import { anchorFor, fairValue } from "./engine/market.ts";
-import { competitionId, planMatch, resetMatch, saveMatch } from "./engine/matches.ts";
+import { fixtureNews } from "./engine/fixtures.ts";
+import { takeJersey } from "./engine/jerseys.ts";
+import { competitionId, planMatch, resetMatch, saveMatch, updateFixture } from "./engine/matches.ts";
+import { answerMoment } from "./engine/moments.ts";
 import { publish, userPost } from "./engine/media.ts";
 import { replyTo } from "./engine/social.ts";
 import { callup } from "./engine/national.ts";
@@ -46,11 +49,18 @@ export const COMMANDS: Record<string, Def> = {
   "time.to": def(z.object({ date }), (i) => `Datum auf ${fmtDate(i.date)} gesetzt`, (c, i) => advanceTo(c, i.date)),
   "season.close": def(z.object({ final_rank: z.number().int().min(1).max(40).nullish(), titles: z.array(text(80)).max(10).default([]), awards: z.array(text(80)).max(20).default([]), next_start: date, next_league_id: id.nullish() }), (_i, c) => `Saisonwechsel nach ${c.season.label}`, (c, i) => closeSeason(c, i), { checkpoint: "Vor Saisonwechsel" }),
   /* Spieltage */
-  "match.plan": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true }), (i) => `Spiel geplant: ${i.opponent}`, (c, i) => { c.closeTasks("first-fixture"); return { id: planMatch(c, i).id }; }),
+  "match.plan": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true }), (i) => `Spiel geplant: ${i.opponent}`, (c, i) => { c.closeTasks("first-fixture"); const m = planMatch(c, i); fixtureNews(c, [m.id]); return { id: m.id }; }),
+  "match.update": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true }).extend({ id }), (i) => `Termin geändert: ${i.opponent}`, (c, i) => ({ id: updateFixture(c, i).id })),
   "match.save": def(matchInput, (i) => `Spieltag ${i.id ? "gespeichert" : "erfasst"}: ${i.opponent} ${i.gf}:${i.ga}`, (c, i) => { if (i.date > c.date) advanceTo(c, i.date); c.closeTasks("first-fixture"); return { id: saveMatch(c, i).id }; }),
   "match.reset": def(z.object({ id, keep: z.boolean().default(true) }), (_i) => "Spieltag zurückgesetzt", (c, i) => resetMatch(c, i.id, i.keep)),
   "match.plan_tactic": def(z.object({ match_id: id, tactic_id: id.nullish(), approach: text(60), focus: z.string().max(400).nullish(), lineup: z.array(id).max(11).default([]) }), () => "Matchplan gespeichert", (c, i) => { only(c, "coach"); c.get("match", i.match_id); const e = c.one("SELECT id FROM match_plan WHERE career_id=? AND match_id=?", i.match_id), d = { tactic_id: i.tactic_id ?? null, approach: i.approach, focus: i.focus ?? null, lineup: i.lineup }; if (e) c.save("match_plan", e.id, d); else c.add("match_plan", { match_id: i.match_id, ...d }); }),
   "standing.save": def(z.object({ competition_id: id, rows: z.array(z.object({ team: text(80), rank: z.number().int().min(1).max(60), played: z.number().int().min(0).default(0), won: z.number().int().min(0).default(0), drawn: z.number().int().min(0).default(0), lost: z.number().int().min(0).default(0), gf: z.number().int().min(0).default(0), ga: z.number().int().min(0).default(0), points: z.number().int().min(-20).default(0) })).max(60) }), () => "Tabelle aktualisiert", (c, i) => { c.get("competition", i.competition_id); c.store.run("DELETE FROM standing WHERE career_id=? AND season_id=? AND competition_id=?", c.id, c.season.id, i.competition_id); for (const r of i.rows) c.add("standing", { ...r, season_id: c.season.id, competition_id: i.competition_id, updated: c.date }); }),
+  /* Meldungen und kleine Entscheidungen */
+  "alert.seen": def(z.object({ ids: z.array(id).max(200).optional() }), () => "Meldungen gelesen", (c, i) => { if (!i.ids) c.store.run("UPDATE alert SET seen=1 WHERE career_id=? AND seen=0", c.id); else for (const x of i.ids) c.store.run("UPDATE alert SET seen=1 WHERE career_id=? AND id=?", c.id, x); }, { quiet: true }),
+  "moment.answer": def(z.object({ id, choice: z.number().int().min(0).max(3) }), () => "Kleine Entscheidung", (c, i) => answerMoment(c, i.id, i.choice)),
+  "moment.later": def(z.object({ id }), () => "Entscheidung verschoben", (c, i) => { if (c.get("moment", i.id, "Situation").status === "open") c.save("moment", i.id, { status: "later" }); }, { quiet: true }),
+  "jersey.take": def(z.object({ match_id: id, kind: z.enum(["swap", "own"]), who: text(60).nullish(), number: z.number().int().min(1).max(99).nullish() }), (i) => (i.kind === "swap" ? "Trikot getauscht" : "Eigenes Trikot aufgehoben"), (c, i) => { const j = takeJersey(c, i); return { id: j.id, price: j.price }; }),
+  "jersey.label": def(z.object({ id, who: text(60).nullish(), number: z.number().int().min(1).max(99).nullish() }), () => "Trikot beschriftet", (c, i) => { c.get("jersey", i.id, "Trikot"); c.save("jersey", i.id, { who: i.who ?? null, number: i.number ?? null }); }),
   /* Transfers */
   "offer.negotiate": def(z.object({ id, terms }), () => "Gegenforderung gestellt", (c, i) => tr.negotiate(c, i.id, i.terms)),
   "offer.delegate": def(z.object({ id }), () => "Verhandlung dem Berater überlassen", (c, i) => tr.delegate(c, i.id)),
@@ -184,7 +194,7 @@ function importRows(c: Ctx, kind: string, rows: Row[]) {
   const each = (f: (r: Row) => void) => rows.forEach((r, i) => { try { f(r); n++; } catch (e) { fail(i, e); } });
   const club = (name: string) => c.one("SELECT * FROM club WHERE career_id=? AND name=? COLLATE NOCASE", name) ?? c.get("club", addClub(c, { name, league: "Sonstige Vereine" }).id);
   if (kind === "matches") { const l = [...rows].sort((a, b) => String(a.date).localeCompare(String(b.date))); l.forEach((r, i) => { try { const m = matchInput.parse(clean(r)); if (m.date > c.date) advanceTo(c, m.date); const plan = c.one("SELECT id FROM match WHERE career_id=? AND date=? AND status='planned' AND opponent=? COLLATE NOCASE", m.date, m.opponent); saveMatch(c, { ...m, id: plan?.id }); n++; } catch (e) { fail(i, e); } }); }
-  else if (kind === "fixtures") each((r) => { planMatch(c, matchInput.pick({ date: true, competition: true, opponent: true, venue: true, team: true, round: true, derby: true }).parse(clean({ derby: false, ...r }))); c.closeTasks("first-fixture"); });
+  else if (kind === "fixtures") { const ids: string[] = []; each((r) => { ids.push(planMatch(c, matchInput.pick({ date: true, competition: true, opponent: true, venue: true, team: true, round: true, derby: true }).parse(clean({ derby: false, ...r }))).id); c.closeTasks("first-fixture"); }); fixtureNews(c, ids); }
   else if (kind === "standings") { const cid = c.season.league_id; if (!cid) throw new UserError("Keine Liga hinterlegt."); COMMANDS["standing.save"]!.run(c, COMMANDS["standing.save"]!.schema.parse({ competition_id: cid, rows: rows.map(clean) })); n = rows.length; }
   else if (kind === "squad") { only(c, "coach"); each((r) => coach.addSquadPlayer(c, squadInput.parse(r))); c.closeTasks("squad"); }
   else if (kind === "offers") each((r) => { const k = /leih|loan/i.test(r.kind ?? "") ? "loan" : /verl|renew/i.test(r.kind ?? "") ? "renewal" : c.isPlayer ? "transfer" : "coach_job"; tr.enterIngameOffer(c, { kind: k, club_id: club(r.club).id, fee: r.fee ?? 0, terms: terms.parse(clean({ wage: r.wage, years: r.years, signing_bonus: r.signing_bonus })) }); });

@@ -51,7 +51,7 @@ export function callup(ctx: Ctx, result: "nominated" | "omitted", origin: "ingam
   const coach = ctx.one("SELECT * FROM person WHERE career_id=? AND id=?", n.coach_person_id);
   if (yes && coach) deliver(ctx, coach, fresh(ctx, coach, ["Du bist dabei. Komm fit an.", "Hab dich nominiert. Wir sehen uns.", "Bist wieder im Kader. Freu mich auf dich.", "Koffer packen, du bist dabei."], ctx.rng("callup", coach.id, ctx.date)), { src, options: [{ id: "a", label: "Danke, ich freu mich", effects: ["trust.p+3", "respect.p+2"], reply: "Dann bis bald." }, { id: "b", label: "Ich will von Anfang an spielen", effects: ["respect.p+2", "trust.p+1"], reply: "Das liegt an dir." }] });
   if (origin === "simulated") email(ctx, `Verband ${n.country}`, yes ? "Nominierung (simuliert)" : "Kaderinformation (simuliert)", `${yes ? "Sie wurden für die kommenden Länderspiele nominiert." : "Sie gehören diesmal nicht zum Aufgebot."}\n\nDiese Entscheidung ist simuliert. Trage unter „Nationalmannschaft“ die tatsächliche Nominierung aus EA FC ein – sie hat immer Vorrang.`, { link: "nationalmannschaft", src });
-  ctx.note("national", yes ? `Nominierung für ${n.country}${origin === "simulated" ? " (simuliert)" : ""}` : `Nicht für ${n.country} nominiert${origin === "simulated" ? " (simuliert)" : ""}`, "nationalmannschaft");
+  ctx.note("national", yes ? `Nominierung für ${n.country}${origin === "simulated" ? " (simuliert)" : ""}` : `Nicht für ${n.country} nominiert${origin === "simulated" ? " (simuliert)" : ""}`, "nationalmannschaft", { level: yes ? 3 : 2 });
 }
 export function dailyNational(ctx: Ctx) {
   if (!ctx.isPlayer || ctx.date.slice(8) !== "01") return;

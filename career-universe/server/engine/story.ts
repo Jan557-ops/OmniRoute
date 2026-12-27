@@ -104,9 +104,10 @@ export function spawnEvent(ctx: Ctx, t: Template, c: Record<string, string>, o: 
   const e = ctx.add("event_instance", { template_id: t.id, title: f(t.title), category: t.category, date: ctx.date, due: addDays(ctx.date, t.days), status: "open", text: f(t.text), background: f(t.background), trigger_text: trigger, probability: Math.round((o.probability ?? 1) * 1000) / 1000, cast: c, choices, chain_id: o.parent?.chain_id ?? "", parent_id: o.parent?.id, source_type: o.src?.type, source_id: o.src?.id });
   if (!o.parent) ctx.save("event_instance", e.id, { chain_id: e.id });
   ctx.task(`Entscheidung: ${f(t.title)}`, { due: e.due, link: "story", dedupe: `event:${e.id}`, src: o.src });
-  ctx.note("story", f(t.title), "story");
+  ctx.note("story", f(t.title), `story?e=${e.id}`, { level: 3, detail: f(t.text), src: { type: "event", id: e.id } });
   return e;
 }
+const seen = (ctx: Ctx, id: string) => ctx.store.run("UPDATE alert SET seen=1 WHERE career_id=? AND source_type='event' AND source_id=?", ctx.id, id);
 export function decideEvent(ctx: Ctx, id: string, index: number): { outcome: string; effects: string[] } {
   const e = ctx.get("event_instance", id, "Ereignis");
   if (e.status !== "open") throw new UserError("Dieses Ereignis ist bereits entschieden.");
@@ -120,7 +121,7 @@ export function decideEvent(ctx: Ctx, id: string, index: number): { outcome: str
   const rng = ctx.rng("follow", id, index);
   for (const n of c.next) if (rng.chance(n.chance)) { ctx.schedule(rng.int(...n.days), "event", { template: n.id, cast: e.cast, parent: id }, src); break; }
   ctx.save("event_instance", id, { status: "done", choice: c.label, outcome: c.outcome, resolved: ctx.date });
-  ctx.closeTasks(`event:${id}`);
+  ctx.closeTasks(`event:${id}`); seen(ctx, id);
   const list = c.effects.map((x) => describeEffect(x, names)).filter((x): x is string => !!x);
   ctx.decide("Story", e.title, c.label, `${c.outcome}${list.length ? ` (${list.join(", ")})` : ""}`, src);
   const t = findTemplate(ctx, e.template_id);
@@ -154,7 +155,7 @@ export function dailyStory(ctx: Ctx) {
   }
   for (const e of ctx.all("SELECT id,title,cast_json FROM event_instance WHERE career_id=? AND status='open' AND due<?", ctx.date)) {
     ctx.save("event_instance", e.id, { status: "expired", outcome: ctx.rng("expired", e.id).pick(["Du hast dich nicht gemeldet. Irgendwann hat keiner mehr gefragt.", "Du hast es liegen lassen, die anderen haben es ohne dich geregelt.", "Keine Antwort ist auch eine. So wurde es jedenfalls verstanden.", "Das Thema hat sich ohne dich erledigt."]), resolved: ctx.date });
-    ctx.closeTasks(`event:${e.id}`);
+    ctx.closeTasks(`event:${e.id}`); seen(ctx, e.id);
     const first = Object.keys(e.cast).find((k) => !["coach", "agent"].includes(k)) ?? Object.keys(e.cast)[0];
     if (first) ctx.relate(e.cast[first], "trust", -2, `Keine Reaktion auf „${e.title}“`, { type: "event", id: e.id });
   }

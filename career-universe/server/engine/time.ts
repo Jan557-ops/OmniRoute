@@ -6,6 +6,7 @@ import { hasInsurance, monthEndFinance, refreshMarkets } from "./finance.ts";
 import { createInterview, dailyInterviews, previewInterview } from "./interviews.ts";
 import { cancelTrip, dailyTrips } from "./web.ts";
 import { monthlyMarketDrift } from "./market.ts";
+import { matchdayNote, resultTask } from "./matches.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
@@ -13,6 +14,7 @@ import { dailyFamous, discuss } from "./social.ts";
 import { dailyWorld } from "./world.ts";
 import { clearClashes, dailyNear, enjoy, letDown } from "./outings.ts";
 import { dailySponsors, monthlySponsorReview, weeklySponsors } from "./sponsors.ts";
+import { dailyMoment } from "./moments.ts";
 import { dailyStory } from "./story.ts";
 import { dailyContracts, weeklyTransfers } from "./transfers.ts";
 
@@ -41,6 +43,7 @@ export function processDay(ctx: Ctx) {
   dailyMatches(ctx);
   dailyInterviews(ctx);
   dailyStory(ctx);
+  dailyMoment(ctx);
 }
 function weekly(ctx: Ctx) {
   const s = ctx.state(), rng = ctx.rng("weekly", ctx.date);
@@ -106,7 +109,7 @@ function dailyMatches(ctx: Ctx) {
     else previewInterview(ctx, next);
     if (next.derby) publish(ctx, { category: "Spieltag", info: "planned", importance: 2, headline: `Derbyfieber: ${ctx.club()?.name} trifft auf ${next.opponent}`, body: `In zwei Tagen steht das Derby gegen ${next.opponent} an. In der Stadt gibt es kaum noch ein anderes Thema.` });
   }
-  for (const m of ctx.all("SELECT m.id, m.opponent, m.date FROM match m WHERE m.career_id=? AND m.status='planned' AND m.date=?", ctx.date)) ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });
+  for (const m of ctx.all("SELECT m.* FROM match m WHERE m.career_id=? AND m.status='planned' AND m.date=?", ctx.date)) { resultTask(ctx, m); matchdayNote(ctx, m); }
 }
 export function advanceTo(ctx: Ctx, target: string): number {
   if (target <= ctx.date) throw new UserError("Das Zieldatum muss in der Zukunft liegen. Für frühere Stände nutze „Spielstände → Zeitmaschine“.");

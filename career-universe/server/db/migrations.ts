@@ -182,4 +182,15 @@ ALTER TABLE vehicle ADD COLUMN haggle_json TEXT;
 ALTER TABLE social_post ADD COLUMN thread_json TEXT;
 `,
   },
+  {
+    version: 11,
+    name: "hinweise",
+    sql: `
+CREATE TABLE alert(${own}, date TEXT NOT NULL, level INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT, link TEXT, seen INTEGER NOT NULL DEFAULT 0, ${src});
+CREATE INDEX ix_alert ON alert(career_id, seen, level);
+CREATE TABLE moment(${own}, date TEXT NOT NULL, key TEXT NOT NULL, vars_json TEXT NOT NULL DEFAULT '{}', person_id ${ref("person")}, status TEXT NOT NULL DEFAULT 'open', choice TEXT, ${src});
+CREATE INDEX ix_moment ON moment(career_id, status, date);
+CREATE TABLE jersey(${own}, match_id ${ref("match")}, kind TEXT NOT NULL, who TEXT, number INTEGER, price INTEGER NOT NULL, bought TEXT NOT NULL, date TEXT NOT NULL);
+`,
+  },
 ];

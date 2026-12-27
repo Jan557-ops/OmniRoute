@@ -3,7 +3,7 @@ import { download, onRemote, request } from "../web/backend.ts";
 
 export type Any = any;
 export const api = <T = Any,>(path: string, body?: unknown, method?: string): Promise<T> => request(path, body, method);
-export interface Feed { kind: string; text: string; link?: string }
+export interface Feed { kind: string; text: string; link?: string; level?: number }
 interface Toast { id: number; tone: "ok" | "bad" | "info"; text: string; link?: string }
 export interface Game {
   id: string; shell: Any; version: number; player: boolean; date: string; busy: boolean;
@@ -67,7 +67,7 @@ export function GameProvider({ id, children, onMissing }: { id: string; children
       const r = await api(o.path ?? `/careers/${id}/cmd/${cmd}`, input);
       refresh();
       if (!o.quiet) {
-        const feed: Feed[] = r.feed ?? [];
+        const feed: Feed[] = (r.feed ?? []).filter((f: Feed) => f.level !== 3); // Wichtiges geht als eigenes Fenster auf.
         if (o.ok) toast("ok", o.ok);
         if (feed.length > 3) setDigest(feed); else for (const f of feed) toast("info", f.text, f.link);
         if (!o.ok && !feed.length && typeof r.result === "string") toast("info", r.result);

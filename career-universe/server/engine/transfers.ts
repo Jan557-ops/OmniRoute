@@ -85,7 +85,7 @@ export function weeklyTransfers(ctx: Ctx) {
       const data = { stage: "watch", score: hit.score, credibility: Math.round(25 + hit.score / 3), reasons: hit.reasons, updated: ctx.date };
       if (old) ctx.save("transfer_interest", old.id, data);
       else ctx.add("transfer_interest", { club_id: hit.c.id, first_date: ctx.date, ...data });
-      ctx.note("transfer", `${hit.c.name} beobachtet dich`, "transfers");
+      ctx.note("transfer", `${hit.c.name} beobachtet dich`, "transfers", { level: 1 });
       if (canRumor() && rng.chance(0.25)) rumor(ctx, hit.c.name, false);
     }
   }
@@ -130,7 +130,7 @@ export function makeOffer(ctx: Ctx, club: Row, o: { kind?: string; interestId?: 
   const name = { transfer: "Transferangebot", loan: "Leihangebot", renewal: "Angebot zur Vertragsverlängerung", coach_job: "Trainerangebot" }[kind]!;
   email(ctx, club.name, `${name} (simuliert)`, `Sehr geehrte Damen und Herren,\n\nwir unterbreiten Ihnen hiermit ein ${name}: ${money(terms.wage)} pro Woche, Laufzeit ${terms.years} ${terms.years === 1 ? "Jahr" : "Jahre"}, Handgeld ${money(terms.signing_bonus)}.${role ? ` Vorgesehene Rolle: ${role}.` : ""}\n\nDas Angebot gilt bis zum ${fmtDate(offer.expires)}.\n\nMit freundlichen Grüßen\n${club.name}`, { link: "transfers", src: { type: "offer", id: offer.id } });
   ctx.task(`${name} von ${club.name} prüfen`, { due: offer.expires, link: "transfers", dedupe: `offer:${offer.id}` });
-  ctx.note("transfer", `Simuliertes ${name}: ${club.name}`, "transfers");
+  ctx.note("transfer", `Simuliertes ${name}: ${club.name}`, "transfers", { level: 3, detail: "Schau dir die Bedingungen an und entscheide, ob du verhandelst." });
   if (kind === "coach_job") {
     ctx.save("transfer_offer", offer.id, { status: "interview" });
     createInterview(ctx, "job", { offerId: offer.id, facts: { offerClub: club.name } });
@@ -291,7 +291,7 @@ export function endLoan(ctx: Ctx, loan: Row) {
   if (club) {
     joinClub(ctx, club);
     ctx.chronicle("transfer", `Rückkehr zu ${club.name}`, `Die Leihe bei ${from?.name ?? "dem Leihverein"} ist beendet.`, { importance: 2 });
-    ctx.note("transfer", `Leihe beendet – zurück bei ${club.name}`, "transfers");
+    ctx.note("transfer", `Leihe beendet – zurück bei ${club.name}`, "transfers", { level: 3 });
   }
 }
 export function dailyContracts(ctx: Ctx) {
@@ -325,5 +325,5 @@ export function advanceJobInterview(ctx: Ctx, interviewId: string) {
   ctx.save("transfer_offer", o.id, ok ? { status: "open" } : { status: "rejected", closed_date: ctx.date });
   if (!ok) { ctx.closeTasks(`offer:${o.id}`); cool(ctx, club.id); }
   email(ctx, club.name, ok ? "Ergebnis Ihres Gesprächs" : "Absage", ok ? `Ihr Auftreten hat uns überzeugt. ${club.name} möchte die Vertragsgespräche mit Ihnen aufnehmen. (simuliert)` : `Vielen Dank für das Gespräch. ${club.name} hat sich für eine andere Lösung entschieden. (simuliert)`, { link: "transfers" });
-  ctx.note("transfer", ok ? `${club.name} will dich verpflichten (simuliert)` : `Absage von ${club.name} (simuliert)`, "transfers");
+  ctx.note("transfer", ok ? `${club.name} will dich verpflichten (simuliert)` : `Absage von ${club.name} (simuliert)`, "transfers", { level: ok ? 3 : 2 });
 }

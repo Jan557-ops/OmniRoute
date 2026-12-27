@@ -7,6 +7,7 @@ import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES, INFO_CLASS_LABEL } from "../shared/constants.ts";
 import { addDays, addMonths, ageAt, diffDays, monthOf, monthsBetween } from "../shared/dates.ts";
 import { REALISM, type RealismConfig } from "../shared/realism.ts";
+import { weight } from "../shared/rounds.ts";
 import { aggregate, records } from "../shared/stats.ts";
 import type { RealismLevel } from "../shared/constants.ts";
 import { Ctx, UserError } from "./engine/context.ts";
@@ -15,7 +16,9 @@ import { topicsFor } from "./engine/chat.ts";
 import { activeAgent, activeDeals, assets, INSURANCES } from "./engine/finance.ts";
 import { fairValue, formOf } from "./engine/market.ts";
 import { national, nationalScore, windowKey, WINDOWS } from "./engine/national.ts";
-import { seasonReview } from "./engine/season.ts";
+import { cabinet } from "./engine/jerseys.ts";
+import { momentCard } from "./engine/moments.ts";
+import { sameTitle, seasonReview } from "./engine/season.ts";
 import { marketability } from "./engine/sponsors.ts";
 import { eligible, monthlyEventChance, storyFacts } from "./engine/story.ts";
 import { interestScore, STAGES, transferWindow } from "./engine/transfers.ts";
@@ -34,12 +37,29 @@ export function listCareers(store: Store): Row[] {
     .map((c) => ({ ...c, matches: store.one("SELECT (SELECT COALESCE(SUM(apps),0) FROM baseline_stat WHERE career_id=?1) + (SELECT COUNT(*) FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=?1 AND m.status='played' AND k.type<>'friendly' AND NOT (m.team='club' AND m.date<=COALESCE((SELECT MAX(until) FROM baseline_stat WHERE career_id=?1),''))) n", c.id)!.n, seasons: store.one("SELECT COUNT(*) n FROM season WHERE career_id=?", c.id)!.n }));
 }
 /** Kopfzeile, Navigation und Zähler – wird nach jeder Aktion neu geladen. */
+/** Ereignis mit Beteiligten und sichtbaren Folgen, gleich für Story-Seite und Fenster. */
+const people = (c: Ctx) => Object.fromEntries(c.all("SELECT id,name,role FROM person WHERE career_id=?").map((p) => [p.id, { name: p.name, role: p.role }]));
+const eventCard = (e: Row, who: Record<string, Row>): Row => { const cast = Object.entries(e.cast as Record<string, string>), names = Object.fromEntries(cast.map(([k, id]) => [k, who[id]?.name ?? k])); return { ...e, people: cast.map(([k, id]) => ({ key: k, id, ...who[id] })), choices: (e.choices as Row[]).map((x) => ({ label: x.label, ...(e.status === "open" ? { short: (x.effects as string[]).map((s) => describeEffect(s, names)).filter(Boolean), long: x.later.length > 0 || x.next.length > 0 } : {}) })) }; };
+const openMoment = (c: Ctx) => { const r = c.one("SELECT * FROM moment WHERE career_id=? AND status IN ('open','later') ORDER BY rowid DESC LIMIT 1"); return r ? momentCard(c, r) : null; };
+/** Was sofort als Fenster aufgeht: ungesehene wichtige Meldungen, älteste zuerst. */
+function popups(c: Ctx): Row[] {
+  const l = c.all("SELECT * FROM alert WHERE career_id=? AND seen=0 AND level=3 ORDER BY date, rowid LIMIT 12"), who = l.some((a) => a.source_type === "event") ? people(c) : {};
+  return l.flatMap((a): Row[] => { if (a.source_type !== "event") return [a]; const e = c.one("SELECT * FROM event_instance WHERE career_id=? AND id=?", a.source_id); return e?.status === "open" ? [{ ...a, event: eventCard(e, who) }] : e ? [] : [a]; });
+}
+function alerts(c: Ctx) {
+  return { date: c.date, moment: openMoment(c), list: c.all("SELECT * FROM alert WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 200"), answered: c.all("SELECT * FROM moment WHERE career_id=? AND status='done' ORDER BY date DESC, rowid DESC LIMIT 30").flatMap((r) => { const m = momentCard(c, r); return m ? [{ id: m.id, date: m.date, title: m.title, choice: m.choice }] : []; }) };
+}
+function nextGame(c: Ctx) {
+  const m = c.one("SELECT m.id, m.opponent, m.date, m.venue, m.venue_open, m.round, m.team, m.derby, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 1", c.date);
+  return m ? { ...m, big: weight(m.comp, m.type, m.round), days: diffDays(c.date, m.date) } : null;
+}
 function shell(c: Ctx) {
   const club = c.club(), me = c.self();
   return {
     id: c.id, name: c.career.name, mode: c.career.mode, date: c.date, person: { id: me.id, name: me.name }, club: clubMini(club) ?? null, accent: c.career.settings?.accent ?? club?.color1 ?? null, season: { id: c.season.id, label: c.season.label, end: c.season.end_date, over: c.date >= c.season.end_date },
-    next: c.one("SELECT id, opponent, date, venue FROM match WHERE career_id=? AND status='planned' AND date>=? ORDER BY date LIMIT 1", c.date) ?? null,
+    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c),
     counts: {
+      alerts: count(c, "SELECT COUNT(*) n FROM alert WHERE career_id=? AND seen=0"),
       story: count(c, "SELECT COUNT(*) n FROM event_instance WHERE career_id=? AND status='open'"), news: count(c, "SELECT COUNT(*) n FROM news WHERE career_id=? AND is_read=0"), messages: count(c, "SELECT COUNT(*) n FROM message WHERE career_id=? AND direction='in' AND is_read=0"),
       interviews: count(c, "SELECT COUNT(*) n FROM interview WHERE career_id=? AND status='open'"), offers: count(c, "SELECT COUNT(*) n FROM transfer_offer WHERE career_id=? AND status IN ('open','negotiating','interview','agreed')"), sponsors: count(c, "SELECT COUNT(*) n FROM sponsor_deal WHERE career_id=? AND status='offered'"), tasks: count(c, "SELECT COUNT(*) n FROM task WHERE career_id=? AND status='open'"),
     },
@@ -103,8 +123,7 @@ function transfers(c: Ctx) {
   };
 }
 function storyView(c: Ctx) {
-  const people = Object.fromEntries(c.all("SELECT id,name,role FROM person WHERE career_id=?").map((p) => [p.id, { name: p.name, role: p.role }]));
-  const ev = c.all("SELECT * FROM event_instance WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 300").map((e): Row => ({ ...e, people: Object.entries(e.cast as Record<string, string>).map(([k, id]) => ({ key: k, id, ...people[id] })), choices: (e.choices as Row[]).map((x) => ({ label: x.label, ...(e.status === "open" ? { short: (x.effects as string[]).map((s) => describeEffect(s, Object.fromEntries(Object.entries(e.cast as Record<string, string>).map(([k, id]) => [k, people[id]?.name ?? k])))).filter(Boolean), long: x.later.length > 0 || x.next.length > 0 } : {}) })) }));
+  const who = people(c), ev = c.all("SELECT * FROM event_instance WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 300").map((e) => eventCard(e, who));
   const facts = storyFacts(c), tpl = allTemplates(c), can = new Set(eligible(c, facts).map((t) => t.id));
   return {
     open: ev.filter((e) => e.status === "open"), history: ev.filter((e) => e.status !== "open"), decisions: c.all("SELECT * FROM decision WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 200"),
@@ -183,7 +202,7 @@ function hall(c: Ctx) {
 }
 function seasonView(c: Ctx) {
   const lg = c.season.league_id && c.one("SELECT * FROM competition WHERE career_id=? AND id=?", c.season.league_id);
-  return { season: c.season, preview: seasonReview(c, { ...c.season, final_rank: c.season.final_rank ?? coach.currentRank(c) }), rank: coach.currentRank(c), over: c.date >= c.season.end_date, date: c.date, league: lg || null, nextStart: addDays(c.season.end_date, 1), leagues: c.all("SELECT id,name,tier,country FROM competition WHERE career_id=? AND type='league' ORDER BY country, tier, name"), open: count(c, "SELECT COUNT(*) n FROM match WHERE career_id=? AND season_id=? AND status='planned'", c.season.id), titles: c.all("SELECT name FROM competition WHERE career_id=? AND type IN ('league','cup','continental') AND (country IS NULL OR country='' OR country=? OR type='continental') ORDER BY type='league' DESC, type, name", (lg && lg.country) || '').map((x) => x.name), awards: c.all("SELECT * FROM award WHERE career_id=? AND season_id=?", c.season.id), past: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? AND s.status='closed' ORDER BY s.start_date DESC") };
+  return { season: c.season, preview: seasonReview(c, { ...c.season, final_rank: c.season.final_rank ?? coach.currentRank(c) }), rank: coach.currentRank(c), over: c.date >= c.season.end_date, date: c.date, league: lg || null, nextStart: addDays(c.season.end_date, 1), leagues: c.all("SELECT id,name,tier,country FROM competition WHERE career_id=? AND type='league' ORDER BY country, tier, name"), open: count(c, "SELECT COUNT(*) n FROM match WHERE career_id=? AND season_id=? AND status='planned'", c.season.id), titles: c.all("SELECT name FROM competition WHERE career_id=? AND type IN ('league','cup','continental') AND (country IS NULL OR country='' OR country=? OR type='continental') ORDER BY type='league' DESC, type, name", (lg && lg.country) || '').map((x) => x.name).filter((n) => !sameTitle(c, n, c.season.id)), awards: c.all("SELECT * FROM award WHERE career_id=? AND season_id=?", c.season.id), past: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? AND s.status='closed' ORDER BY s.start_date DESC") };
 }
 const squadRows = (c: Ctx): Row[] => { const u = coach.squadUsage(c); return coach.squad(c).map((p) => ({ ...p, age: p.birth_date ? ageAt(p.birth_date, c.date) : null, usage: u.by.get(p.id) ?? null })); };
 function squadView(c: Ctx) {
@@ -212,7 +231,7 @@ function saves(c: Ctx) {
 const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
 const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
-export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
+export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {
   if (!Object.hasOwn(VIEWS, name)) throw new UserError("Unbekannte Ansicht");
   return VIEWS[name]!(new Ctx(store, careerId));

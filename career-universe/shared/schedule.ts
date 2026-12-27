@@ -1,18 +1,19 @@
 import { addDays, diffDays, weekday } from "./dates.ts";
+import { split, weight } from "./rounds.ts";
 /** Der Alltag zwischen den Spielen. EA FC verrät keinen Trainingsplan, deshalb wird er aus den eingetragenen Spielen abgeleitet. */
 export type DayKind = "match" | "travel" | "final" | "recovery" | "training" | "double" | "free" | "vacation" | "rehab" | "trip";
-export interface Day { date: string; kind: DayKind; label: string; time?: string; opp?: string; away?: boolean; national?: boolean; dest?: string; played?: boolean }
-interface Game { date: string; opponent: string; venue: string; team?: string; status?: string }
+export interface Day { date: string; kind: DayKind; label: string; time?: string; opp?: string; away?: boolean; national?: boolean; dest?: string; played?: boolean; stage?: string; round?: string; big?: boolean }
+interface Game { date: string; opponent: string; venue: string; team?: string; status?: string; comp?: string; type?: string; round?: string | null }
 export interface PlanInput { matches: Game[]; trips?: { start_date: string; end_date: string; dest: string }[]; injuredUntil?: string | null; club: boolean }
 /** Baut n Tage ab from. Die Spiele müssen auch die zwei Wochen davor und danach enthalten. */
 export function planDays(from: string, n: number, i: PlanInput): Day[] {
   const games = new Map(i.matches.map((m) => [m.date, m])), away = (m: Game) => m.venue === "A" || m.team === "national", near = (d: string, k: number) => games.get(addDays(d, k));
   return Array.from({ length: n }, (_, k): Day => {
-    const date = addDays(from, k), trip = i.trips?.find((t) => t.start_date <= date && t.end_date >= date), m = games.get(date), next = near(date, 1), prev = near(date, -1), base = { date };
-    if (m) return { ...base, kind: "match", label: `Spiel ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`, opp: m.opponent, away: away(m), national: m.team === "national", played: m.status === "played" };
+    const date = addDays(from, k), trip = i.trips?.find((t) => t.start_date <= date && t.end_date >= date), m = games.get(date), next = near(date, 1), prev = near(date, -1), base = { date }, about = (x: Game) => ({ stage: [x.comp, x.round].filter(Boolean).join(", ") || undefined, round: x.round ? split(x.round).name : undefined, big: weight(x.comp ?? "", x.type ?? "", x.round) >= 2 });
+    if (m) return { ...base, ...about(m), kind: "match", label: `Spiel ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`, opp: m.opponent, away: away(m), national: m.team === "national", played: m.status === "played" };
     if (trip) return { ...base, kind: "trip", label: `Reise nach ${trip.dest}`, dest: trip.dest };
     if (i.injuredUntil && i.injuredUntil > date) return { ...base, kind: "rehab", label: "Reha", time: "10:00" };
-    if (next) return away(next) ? { ...base, kind: "travel", label: "Abschlusstraining und Abreise", time: "11:00", opp: next.opponent, away: true, national: next.team === "national" } : { ...base, kind: "final", label: "Abschlusstraining", time: "16:00", opp: next.opponent };
+    if (next) return away(next) ? { ...base, ...about(next), kind: "travel", label: "Abschlusstraining und Abreise", time: "11:00", opp: next.opponent, away: true, national: next.team === "national" } : { ...base, ...about(next), kind: "final", label: "Abschlusstraining", time: "16:00", opp: next.opponent };
     if (!i.club) return { ...base, kind: "training", label: "Einzeltraining", time: "10:00" };
     if (prev) return { ...base, kind: "recovery", label: "Auslaufen", time: "10:30", opp: prev.opponent };
     const month = +date.slice(5, 7), day = +date.slice(8), quiet = !Array.from({ length: 21 }, (_, x) => near(date, x - 10)).some(Boolean);

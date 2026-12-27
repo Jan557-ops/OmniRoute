@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn, ChevronsRight, ClipboardList, Flag, Globe, Handshake, Landmark, LayoutDashboard, Menu, Mic, Newspaper, RefreshCw, Save, Settings, Smartphone, Sparkles, Swords, Trophy, Users, UsersRound, Wallet, X, ArrowLeftRight } from "lucide-react";
+import { Award, Bell, Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn, ChevronsRight, ClipboardList, Flag, Globe, Handshake, Landmark, LayoutDashboard, Menu, Mic, Newspaper, RefreshCw, Save, Settings, Smartphone, Sparkles, Swords, Trophy, Users, UsersRound, Wallet, X, ArrowLeftRight } from "lucide-react";
 import { addDays, fmtDate, fmtLong } from "../shared/dates.ts";
 import { GameProvider, nav, ToastHost, useGame, useRoute, type Any } from "./api.tsx";
 import { accentOf, Btn, Crest, cx, Loading, Modal } from "./ui.tsx";
+import { KIND, MatchStrip, Popups } from "./alerts.tsx";
 import { status, saveNow } from "../web/backend.ts";
 import { StartPage } from "./pages/start.tsx";
 import { Wizard } from "./pages/wizard.tsx";
@@ -12,15 +13,16 @@ const PAGES: Record<string, ReturnType<typeof page>> = {
   dashboard: page(() => import("./pages/dashboard.tsx"), "Dashboard"), matchday: page(() => import("./pages/matchday.tsx"), "Matchday"), statistik: page(() => import("./pages/statistics.tsx"), "Statistics"), transfers: page(() => import("./pages/transfers.tsx"), "Transfers"),
   story: page(() => import("./pages/story.tsx"), "Story"), news: page(() => import("./pages/media.tsx"), "News"), interviews: page(() => import("./pages/media.tsx"), "Interviews"), internet: page(() => import("./pages/internet.tsx"), "Internet"), smartphone: page(() => import("./pages/phone.tsx"), "Phone"), finanzen: page(() => import("./pages/finance.tsx"), "Finance"), lifestyle: page(() => import("./pages/lifestyle.tsx"), "Lifestyle"), sponsoren: page(() => import("./pages/sponsors.tsx"), "Sponsors"),
   beziehungen: page(() => import("./pages/relations.tsx"), "Relations"), nationalmannschaft: page(() => import("./pages/national.tsx"), "National"), kader: page(() => import("./pages/squad.tsx"), "Squad"), taktik: page(() => import("./pages/tactics.tsx"), "Tactics"), vorstand: page(() => import("./pages/club.tsx"), "Board"), verein: page(() => import("./pages/club.tsx"), "Club"),
+  vitrine: page(() => import("./pages/cabinet.tsx"), "Cabinet"), meldungen: page(() => import("./pages/alerts.tsx"), "Alerts"),
   chronik: page(() => import("./pages/legacy.tsx"), "Legacy"), saison: page(() => import("./pages/season.tsx"), "Season"), sync: page(() => import("./pages/sync.tsx"), "Sync"), ki: page(() => import("./pages/ai.tsx"), "Ai"), spielstaende: page(() => import("./pages/saves.tsx"), "Saves"), einstellungen: page(() => import("./pages/settings.tsx"), "SettingsPage"),
 };
 type Item = [id: string, label: string, icon: typeof Bot, count?: string, only?: "player" | "coach"];
 const NAV: [string, Item[]][] = [
-  ["Sport", [["dashboard", "Cockpit", LayoutDashboard], ["matchday", "Matchday Center", Swords], ["statistik", "Statistik", ChartNoAxesColumn], ["kader", "Kader", UsersRound, undefined, "coach"], ["taktik", "Taktik", ClipboardList, undefined, "coach"], ["nationalmannschaft", "Nationalmannschaft", Flag, undefined, "player"], ["transfers", "Transferzentrum", ArrowLeftRight, "offers"]]],
+  ["Sport", [["dashboard", "Cockpit", LayoutDashboard], ["meldungen", "Meldungen", Bell, "alerts"], ["matchday", "Matchday Center", Swords], ["statistik", "Statistik", ChartNoAxesColumn], ["kader", "Kader", UsersRound, undefined, "coach"], ["taktik", "Taktik", ClipboardList, undefined, "coach"], ["nationalmannschaft", "Nationalmannschaft", Flag, undefined, "player"], ["transfers", "Transferzentrum", ArrowLeftRight, "offers"]]],
   ["Verein", [["vorstand", "Vorstand", Landmark, undefined, "coach"], ["verein", "Vereinsentwicklung", Building2, undefined, "coach"]]],
   ["Leben", [["story", "Story", Sparkles, "story"], ["smartphone", "Smartphone", Smartphone, "messages"], ["internet", "Internet", Globe], ["news", "News", Newspaper, "news"], ["interviews", "Interviews", Mic, "interviews"], ["beziehungen", "Beziehungen", Users]]],
   ["Geld", [["finanzen", "Finanzen", Wallet], ["sponsoren", "Sponsoren", Handshake, "sponsors"], ["lifestyle", "Immobilien & Autos", CarFront]]],
-  ["Vermächtnis", [["saison", "Saison", CalendarDays], ["chronik", "Chronik & Ruhmeshalle", Trophy]]],
+  ["Vermächtnis", [["vitrine", "Vitrine", Award], ["saison", "Saison", CalendarDays], ["chronik", "Chronik & Ruhmeshalle", Trophy]]],
   ["System", [["sync", "EA-FC-Abgleich", RefreshCw], ["ki", "KI & Berater", Bot], ["spielstaende", "Spielstände", Save], ["einstellungen", "Einstellungen", Settings]]],
 ];
 export function Logo({ size = 26 }: { size?: number }) { return <span className="flex items-center gap-2.5"><svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><circle cx="32" cy="32" r="12" fill="#f6c85f" /><ellipse cx="32" cy="32" rx="28" ry="10.5" fill="none" stroke="#eef2f5" strokeWidth="3.400" transform="rotate(-28 32 32)" /><circle cx="56" cy="18.500" r="4.600" fill="#eef2f5" /></svg><span className="wide text-[15px] leading-none font-bold tracking-tight">Career Universe</span></span>; }
@@ -53,7 +55,6 @@ function Clock() {
     </div>
   );
 }
-const KIND: Record<string, string> = { transfer: "Transfers", story: "Story", interview: "Medien", sponsor: "Sponsoren", national: "Nationalteam", health: "Fitness", contract: "Vertrag", finance: "Finanzen", board: "Vorstand", squad: "Kader", club: "Verein", season: "Saison", birthday: "Privates", travel: "Unterwegs", market: "Marktplatz", chronicle: "Chronik" };
 function Frame() {
   const g = useGame(), r = useRoute(), [open, setOpen] = useState(false), P = PAGES[r.page] ?? PAGES.dashboard!, s = g.shell;
   useEffect(() => { document.title = `${s.person.name} · Career Universe`; }, [s.person.name]);
@@ -65,14 +66,17 @@ function Frame() {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-pitch/95 px-3 py-2.5 backdrop-blur sm:px-6">
           <button className="rounded p-1.5 lg:hidden" aria-label="Menü öffnen" onClick={() => setOpen(true)}><Menu size={20} /></button>
-          <a href="#start" onClick={(e) => { e.preventDefault(); nav("/"); }} title="Karriere wechseln" className="flex min-w-0 items-center gap-2.5 rounded-md pr-2 hover:bg-panel"><Crest c={s.club} size={28} /><span className="min-w-0"><span className="block truncate leading-tight font-semibold">{s.person.name}</span><span className="block truncate text-[12.5px] leading-tight text-mute">{s.club?.name ?? "Vereinslos"} · {s.mode === "player" ? "Spieler" : "Trainer"}</span></span></a>
+          <a href="#start" onClick={(e) => { e.preventDefault(); nav("/"); }} title="Karriere wechseln" className="flex min-w-0 flex-1 basis-36 items-center gap-2.5 rounded-md hover:bg-panel md:flex-none md:basis-auto md:pr-2"><Crest c={s.club} size={28} /><span className="min-w-0"><span className="block truncate leading-tight font-semibold">{s.person.name}</span><span className="block truncate text-[12.5px] leading-tight text-mute">{s.club?.name ?? "Vereinslos"} · {s.mode === "player" ? "Spieler" : "Trainer"}</span></span></a>
           <div className="num ml-auto hidden text-right leading-tight md:block"><div className="font-semibold">{fmtLong(s.date)}</div><div className="text-[12.5px] text-mute">{s.next ? `${fmtDate(s.next.date)}: ${s.next.venue === "A" ? "bei" : "gegen"} ${s.next.opponent}` : `Saison ${s.season.label}`}</div></div>
           <div className="num font-semibold md:hidden">{fmtDate(s.date)}</div>
+          <button className="relative rounded p-1.5 text-soft hover:bg-panel hover:text-ink" aria-label={s.counts.alerts ? `Meldungen, ${s.counts.alerts} neu` : "Meldungen"} title="Meldungen" onClick={() => g.go("meldungen")}><Bell size={19} />{s.counts.alerts > 0 && <span aria-hidden className="num absolute -top-0.5 -right-1 min-w-[17px] rounded-full bg-lamp px-1 text-center text-[11px] leading-[17px] font-bold text-[#17140a]">{s.counts.alerts > 99 ? "99+" : s.counts.alerts}</span>}</button>
           <Clock /><SaveMark />
         </header>
+        <MatchStrip page={r.page} />
         <main id="inhalt" className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-3 py-5 sm:px-6"><Suspense fallback={<Loading />}><P key={r.page} /></Suspense></main>
       </div>
-      {g.digest && <Modal title={`Das ist passiert (bis ${fmtDate(s.date)})`} onClose={g.closeDigest}><ul className="divide-y divide-line">{g.digest.map((f, i) => <li key={i}><button className="flex w-full items-baseline gap-3 py-2 text-left hover:text-lamp" onClick={() => { g.closeDigest(); if (f.link) g.go(f.link); }}><span className="w-24 shrink-0 text-[13px] text-mute">{KIND[f.kind] ?? "Karriere"}</span><span>{f.text}</span></button></li>)}</ul></Modal>}
+      <Popups hold={g.busy} />
+      {g.digest && !s.popups.length && s.moment?.status !== "open" && <Modal title={`Das ist passiert (bis ${fmtDate(s.date)})`} onClose={g.closeDigest}><ul className="divide-y divide-line">{g.digest.map((f, i) => <li key={i}><button className="flex w-full items-baseline gap-3 py-2 text-left hover:text-lamp" onClick={() => { g.closeDigest(); if (f.link) g.go(f.link); }}><span className="w-24 shrink-0 text-[13px] text-mute">{KIND[f.kind] ?? "Karriere"}</span><span>{f.text}</span></button></li>)}</ul></Modal>}
     </div>
   );
 }

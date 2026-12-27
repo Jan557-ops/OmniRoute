@@ -11,7 +11,7 @@ import { fresh } from "./voices.ts";
 export function schedule(ctx: Ctx, from: string, n: number): Day[] {
   const a = addDays(from, -16), b = addDays(from, n + 16);
   return planDays(from, n, {
-    matches: ctx.all("SELECT date, opponent, venue, team, status FROM match WHERE career_id=? AND date>=? AND date<=? ORDER BY date", a, b) as any[], club: !!ctx.club(), injuredUntil: ctx.state()?.injury_until ?? null,
+    matches: ctx.all("SELECT m.date, m.opponent, m.venue, m.team, m.status, m.round, c.name comp, c.type type FROM match m JOIN competition c ON c.id=m.competition_id WHERE m.career_id=? AND m.date>=? AND m.date<=? ORDER BY m.date", a, b) as any[], club: !!ctx.club(), injuredUntil: ctx.state()?.injury_until ?? null,
     trips: ctx.all("SELECT start_date, end_date, dest FROM trip WHERE career_id=? AND status IN ('booked','away') AND end_date>=? AND start_date<=?", a, b).map((t) => ({ start_date: t.start_date, end_date: t.end_date, dest: destOf(t.dest)?.name ?? "" })),
   });
 }
@@ -27,7 +27,7 @@ export const moodOf = (d: Day): PlanMood | undefined => (d.kind === "match" ? (d
 /** Für Claude: die nächsten Tage in einer Zeile. */
 export function planLine(ctx: Ctx, me: string): string {
   const l = schedule(ctx, ctx.date, 8);
-  return `Terminplan von ${me} (kennst du): ${l.map((d) => `${dayWord(ctx.date, d.date)} ${d.played ? `${d.label} (schon gespielt)` : dayText(d)}`).join("; ")}.`;
+  return `Terminplan von ${me} (kennst du): ${l.map((d) => `${dayWord(ctx.date, d.date)} ${d.played ? `${d.label} (schon gespielt)` : dayText(d)}${d.kind === "match" && d.stage && !d.played ? ` (${d.stage})` : ""}`).join("; ")}.`;
 }
 /** Wer mehrere Einheiten verpasst, hört das vom Trainer. */
 export function skipTraining(ctx: Ctx, start: string, end: string, src?: Source) { const coach = ctx.isPlayer ? ctx.person("coach") : undefined; if (coach) tellCoach(ctx, coach, missedOn(ctx, start, end), src); }

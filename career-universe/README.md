@@ -31,7 +31,11 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - Verabredungen im Chat (Restaurants, Ausflüge, Reisen) und ihre Preise sind erfunden. Gebucht wird erst, wenn du unter dem Chat auf „Ausmachen“ tippst; Geld geht am Tag der Verabredung ab.
 - Das Internet im Spiel (HardJet, Lifthansa, mobil.eh, ImmoWelpe und weitere) besteht aus erfundenen Parodien. Bezahlt wird mit Spielgeld. Flüge gehen ab dem Folgetag und nur in Zeiträumen ohne geplantes Spiel; kommt später eines dazu, wird die Reise vor dem Abflug nach den Regeln der Airline storniert.
 - Interviewfragen stützen sich nur auf eingetragene Daten. Eine Frage kommt erst wieder, wenn alle passenden schon dran waren; unbeantwortete Anfragen verfallen nach 14 Tagen (vor einem Spiel nach drei) ohne Folgen.
-- Wappen sind selbst gezeichnete Platzhalter in Vereinsfarben.
+- Ein Finale mit eingetragener Runde, das du gewinnst, bringt den Titel automatisch in die Vitrine. Korrigierst du das Ergebnis, verschwindet er wieder. Hinspiele und Ligaspiele zählen nicht als Finale.
+- Trikottausch kostet Spielgeld vom privaten Konto. Der Preis richtet sich nach Gegner und Bedeutung des Spiels und ist erfunden. Tauschen geht nur bei Spielen, die einzeln eingetragen sind.
+- Kleine Entscheidungen (Autogramm, Wette, Trikottausch) verfallen am nächsten Tag ohne Folgen. Wie oft sie kommen, steht in den Realismus-Einstellungen; 0 schaltet sie ab.
+- Dein Umfeld kennt nur Spiele, die eingetragen sind. Kommt ein Termin erst kurz vorher dazu, werden Verabredungen an dem Tag abgesagt.
+- Wappen, Pokale und Trikots sind selbst gezeichnete Platzhalter in Vereinsfarben, keine Nachbildungen.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
 - Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
 
@@ -52,7 +56,7 @@ npm run dev
 | `npm run build` | fertige Seite in `dist/`, so wird sie veröffentlicht |
 | `npm run typecheck` | Typprüfung |
 | `npm test` / `npm run test:web` | Regeln, Speicherung und sechs simulierte Saisons je Modus; `test:web` nutzt die Browser-Datenbank |
-| `npm run test:ui` | echter Browser: wichtige Abläufe und jede Schaltfläche (vorher bauen; braucht Playwright) |
+| `npm run test:ui` | echter Browser: wichtige Abläufe und jede Schaltfläche (vorher bauen; braucht Playwright). Teile einzeln: `-- ereignisse`, `-- klicks-player` usw. |
 
 **Aufbau:** `shared/` Listen und Prüfschemas · `server/` Regelwerk und Datenmodell (SQLite, läuft im Browser als WebAssembly) · `web/` Browser-Datenbank, Speicherung im Konto, Anbindung an Claude · `src/` Oberfläche · `tests/` Tests.
 

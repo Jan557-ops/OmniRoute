@@ -1,6 +1,7 @@
 import type { Row } from "../db/store.ts";
 import { addDays } from "../../shared/dates.ts";
-import { aggregate } from "../../shared/stats.ts";
+import { isFinal, normRound, split, typeOf, weight } from "../../shared/rounds.ts";
+import { aggregate, outcome } from "../../shared/stats.ts";
 import { SQUAD_ROLES } from "../../shared/constants.ts";
 import { clamp, Ctx, revertSource, UserError } from "./context.ts";
 import { activeDeals, book, hasInsurance, income, recordMetrics } from "./finance.ts";
@@ -8,21 +9,44 @@ import { compLevel, marketValueDelta } from "./market.ts";
 import { matchNews, matchSocial } from "./media.ts";
 import { worldAfterMatch } from "./world.ts";
 import { matchMessages } from "./chat.ts";
+import { fixtureNews, stageOf } from "./fixtures.ts";
+import { dropJerseys } from "./jerseys.ts";
+import { matchMoment } from "./moments.ts";
+import { addAward, sameTitle } from "./season.ts";
 import { matchInterview } from "./interviews.ts";
 import { money } from "./fmt.ts";
 
 const STAT = ["minutes", "started", "goals", "assists", "rating", "yellow", "red", "captain", "motm", "injury", "injury_days", "special", "table_rank", "formation", "tactic", "possession", "shots", "shots_on", "opp_shots", "xg", "opp_xg", "passes", "corners", "fouls", "attendance", "pens"] as const;
 
 export function competitionId(ctx: Ctx, name: string, type?: string): string {
-  const c = ctx.one("SELECT id FROM competition WHERE career_id=? AND name=? COLLATE NOCASE", name.trim());
-  return c?.id ?? ctx.add("competition", { name: name.trim(), type: type ?? "cup" }).id;
+  // „Champions League“ und „UEFA Champions League“ meinen denselben Wettbewerb; der europäische Eintrag gewinnt.
+  const bare = (n: string) => n.trim().toLowerCase().replace(/^uefa\s+/, ""), l = ctx.all("SELECT id, name, type FROM competition WHERE career_id=?").filter((x) => bare(x.name) === bare(name)), exact = l.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+  const c = l.find((x) => x.type === "continental") ?? exact ?? l[0];
+  return c?.id ?? ctx.add("competition", { name: name.trim(), type: type ?? typeOf(name) ?? "cup" }).id;
 }
-const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: i.round || null, derby: i.derby ? 1 : 0 });
+const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: normRound(i.round), derby: i.derby ? 1 : 0 });
 
 export function planMatch(ctx: Ctx, i: Row): Row {
   if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Datum liegt außerhalb der laufenden Saison.");
   if (ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND opponent=? COLLATE NOCASE", i.date, i.team ?? "club", i.opponent.trim())) throw new UserError(`Die Begegnung gegen ${i.opponent} am selben Tag ist bereits eingetragen.`);
   return ctx.add("match", { ...baseRow(ctx, i), season_id: ctx.season.id, club_id: ctx.career.club_id, status: "planned" });
+}
+/** Ändert eine geplante Begegnung. Nachrichten zum alten Termin verschwinden, die Neuigkeit geht frisch raus. */
+export function updateFixture(ctx: Ctx, i: Row): Row {
+  const m = ctx.get("match", i.id, "Begegnung");
+  if (m.status !== "planned") throw new UserError("Das Spiel ist schon gespielt. Ändere es über das Ergebnis.");
+  if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Datum liegt außerhalb der laufenden Saison.");
+  if (ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND id<>?", i.date, i.team ?? "club", m.id)) throw new UserError("An diesem Tag ist schon ein anderes Spiel eingetragen.");
+  const moved = i.date !== m.date || i.opponent.trim() !== m.opponent || i.venue !== m.venue;
+  ctx.save("match", m.id, baseRow(ctx, i));
+  if (moved) { revertSource(ctx, "fixture", m.id); ctx.closeTasks(`match:${m.id}`); fixtureNews(ctx, [m.id]); if (i.date <= ctx.date) resultTask(ctx, ctx.get("match", m.id)); }
+  return m;
+}
+export const resultTask = (ctx: Ctx, m: Row) => ctx.task(`Ergebnis eintragen: ${m.opponent}`, { detail: "Spiele die Begegnung in EA FC und übernimm das Ergebnis.", due: m.date, link: `matchday?id=${m.id}`, dedupe: `match:${m.id}` });
+/** Morgens am Spieltag. Bei großen Spielen geht dafür ein Fenster auf. */
+export function matchdayNote(ctx: Ctx, m: Row) {
+  const c = ctx.get("competition", m.competition_id), big = weight(c.name, c.type, m.round), stage = split(m.round).name;
+  ctx.note("matchday", big >= 2 && stage ? `${stage === "Finale" ? "Heute ist das Finale" : `Heute ist ${stage}`} ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}` : `Heute ist Spieltag: ${m.venue === "A" ? "bei" : "gegen"} ${m.opponent}`, `matchday?id=${m.id}`, { level: big >= 2 ? 3 : 2, detail: `${stageOf({ comp: c.name, round: m.round })}. Spiel es in EA FC und trag danach das Ergebnis ein.`, src: { type: "fixture", id: m.id } });
 }
 function validate(ctx: Ctx, i: Row) {
   if (i.date < ctx.season.start_date || i.date > ctx.season.end_date) throw new UserError("Das Spieldatum liegt außerhalb der laufenden Saison. Nutze den Saisonwechsel oder korrigiere das Datum.");
@@ -49,6 +73,8 @@ export function saveMatch(ctx: Ctx, i: Row): Row {
   else id = ctx.add("match", { ...row, season_id: ctx.season.id, club_id: ctx.career.club_id }).id;
   setLineup(ctx, id, i.lineup);
   ctx.closeTasks(`match:${id}`);
+  ctx.store.run("DELETE FROM alert WHERE career_id=? AND source_type='fixture' AND source_id=?", ctx.id, id);
+  ctx.feed = ctx.feed.filter((f) => f.kind !== "matchday");
   const m = ctx.get("match", id);
   applyMatch(ctx, m);
   return m;
@@ -73,12 +99,17 @@ function undoMatchEffects(ctx: Ctx, m: Row) {
 /** Setzt einen Spieltag zurück: Ergebnis und alle Folgen verschwinden, die Begegnung bleibt optional als Termin bestehen. */
 export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
   const m = ctx.get("match", id, "Begegnung");
-  if (m.status === "played") undoMatchEffects(ctx, m);
+  if (m.status === "played") {
+    undoMatchEffects(ctx, m);
+    for (const x of ctx.all("SELECT id FROM moment WHERE career_id=? AND source_type='match' AND source_id=?", id)) { revertSource(ctx, "moment", x.id); ctx.store.run("DELETE FROM moment WHERE id=?", x.id); }
+    dropJerseys(ctx, id);
+  }
   if (keepFixture) {
     ctx.store.run("DELETE FROM match_player WHERE match_id=?", id);
     ctx.save("match", id, { ...Object.fromEntries(STAT.map((k) => [k, ["captain", "motm"].includes(k) ? 0 : null])), gf: null, ga: null, status: "planned", revision: m.revision + 1 });
   } else {
     ctx.closeTasks(`match:${id}`);
+    revertSource(ctx, "fixture", id);
     ctx.store.run("DELETE FROM match WHERE id=?", id);
   }
   recordMetrics(ctx);
@@ -171,6 +202,7 @@ function applyMatch(ctx: Ctx, m: Row) {
     const until = addDays(m.date, m.injury_days);
     ctx.save("persona_state", ctx.state().id, { injury: m.injury, injury_until: until });
     ctx.adjust("morale", -Math.min(8, 2 + m.injury_days / 15), `Verletzung: ${m.injury}`, src);
+    ctx.note("health", `${m.injury}: Du fällst etwa ${m.injury_days} Tage aus`, "dashboard", { level: m.injury_days >= 28 ? 3 : 2, src });
     if (m.injury_days >= 28) {
       ctx.chronicle("injury", `Verletzung: ${m.injury}`, `Ausfall etwa ${m.injury_days} Tage nach dem ${why}.`, { importance: 2, date: m.date, src });
       const c = ctx.contract();
@@ -178,9 +210,16 @@ function applyMatch(ctx: Ctx, m: Row) {
     }
   }
   matchNews(ctx, m, { comp: comp.name, club: club?.name ?? "Mannschaft", records: recs });
-  if (!friendly) { matchSocial(ctx, m, club?.name ?? "Mannschaft"); worldAfterMatch(ctx, m); matchMessages(ctx, m); matchInterview(ctx, m, recs); }
-  for (const r of recs) ctx.note("milestone", r, "chronik");
+  if (!friendly) { matchSocial(ctx, m, club?.name ?? "Mannschaft"); worldAfterMatch(ctx, m); finale(ctx, m, comp, club?.name); matchMessages(ctx, m); matchInterview(ctx, m, recs); }
+  for (const r of recs) ctx.note("milestone", r, "chronik", { src, detail: why, level: /^(Länderspieldebüt|Erste)|^\d{3}\./.test(r) && !m.revision ? 3 : 2 });
   recordMetrics(ctx);
+  matchMoment(ctx, m, comp);
+}
+/** Endspiel gewonnen: Der Titel steht damit fest und kommt von allein in die Vitrine. */
+function finale(ctx: Ctx, m: Row, comp: Row, club?: string) {
+  if (!isFinal(comp.name, comp.type, m.round) || split(m.round).leg || outcome(m as any) <= 0) return;
+  if (!ctx.one("SELECT id FROM season WHERE career_id=? AND id=?", m.season_id) || sameTitle(ctx, comp.name, m.season_id)) return;
+  addAward(ctx, { kind: "title", name: comp.name, date: m.date, season_id: m.season_id, note: `Finale: ${m.gf}:${m.ga}${m.pens ? ` (i. E. ${m.pens})` : ""} gegen ${m.opponent}`, team: m.team === "national" ? ctx.self().nationality : club, src: { type: "match", id: m.id }, quiet: m.revision > 0 });
 }
 function bonuses(ctx: Ctx, m: Row, res: number) {
   const src = { type: "match", id: m.id };

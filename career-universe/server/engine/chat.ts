@@ -1,5 +1,8 @@
 import type { Row } from "../db/store.ts";
 import { fmtDate } from "../../shared/dates.ts";
+import { isFinal, split } from "../../shared/rounds.ts";
+import { outcome } from "../../shared/stats.ts";
+import { FINALE } from "../data/plan.ts";
 import { Ctx, UserError, type Source } from "./context.ts";
 import { fill } from "./fmt.ts";
 import { analyzeTone } from "./media.ts";
@@ -16,9 +19,20 @@ export function deliver(ctx: Ctx, person: Row | undefined, text: string, o: { op
 export const email = (ctx: Ctx, sender: string, subject: string, text: string, o: { src?: Source; link?: string; options?: Option[]; person?: Row } = {}) => deliver(ctx, o.person, text, { ...o, channel: "email", subject, sender });
 
 /* ───────── Reaktionen nach Spielen ───────── */
+/** Nach einem Endspiel schreiben alle, die nah dran sind, und zwar nur darüber. */
+function finaleMessages(ctx: Ctx, m: Row, won: boolean) {
+  const rng = ctx.rng("finale", m.id, m.revision), src = { type: "match", id: m.id }, fam = ctx.people("family", "friend").filter((p) => (p.sympathy ?? 50) >= 25), pick = (l: Row[]) => (l.length ? [rng.pick(l)] : []);
+  const kind = (p: Row) => { const v = voiceOf(p); return v === "partner" || v === "parent" ? v : "near"; }, coach = ctx.isPlayer ? ctx.person(m.team === "national" ? "national_coach" : "coach") : undefined;
+  const say: [Row, keyof (typeof FINALE)["won"]][] = [...fam.filter((p) => kind(p) === "partner").map((p) => [p, "partner"] as [Row, "partner"]), ...pick(fam.filter((p) => kind(p) === "parent")).map((p) => [p, "parent"] as [Row, "parent"]), ...pick(fam.filter((p) => kind(p) === "near")).map((p) => [p, "near"] as [Row, "near"]), ...(ctx.isPlayer && m.team === "club" ? pick(ctx.people("teammate")).map((p) => [p, "mate"] as [Row, "mate"]) : []), ...(coach ? [[coach, "coach"] as [Row, "coach"]] : [])];
+  for (const [p, k] of say) {
+    const pool = FINALE[won ? "won" : "lost"][k], t = fresh(ctx, p, pool.map((x) => x.t), rng), x = pool.find((y) => y.t === t)!;
+    deliver(ctx, p, x.t, { src, options: [{ id: "a", label: x.a[0], effects: ["sympathy.p+3", "morale+1"], reply: x.a[1] }, { id: "b", label: x.b[0], effects: ["sympathy.p+2"], reply: x.b[1] }] });
+  }
+}
 export function matchMessages(ctx: Ctx, m: Row) {
   const rng = ctx.rng("chat", m.id, m.revision), src = { type: "match", id: m.id };
-  const first = ctx.self().name.split(" ")[0];
+  const first = ctx.self().name.split(" ")[0], comp = ctx.get("competition", m.competition_id);
+  if (isFinal(comp.name, comp.type, m.round) && !split(m.round).leg) return finaleMessages(ctx, m, outcome(m as any) > 0);
   if (ctx.isPlayer) {
     if (m.team === "national") return;
     const coach = ctx.person("coach"), r = m.rating ?? 6.5;

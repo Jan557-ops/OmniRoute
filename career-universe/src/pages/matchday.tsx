@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Camera, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { COMPETITION_TYPE_LABEL, FORMATIONS, POSITION_GROUP } from "../../shared/constants.ts";
+import { join, LEGS, roundsFor, split, twoLegs, typeOf } from "../../shared/rounds.ts";
 import { fmtDate } from "../../shared/dates.ts";
 import { useGame, useRoute, useView, type Any } from "../api.tsx";
 import { Ask, Btn, Check, Chip, Combo, Crest, cx, EffectList, Empty, Field, Loading, money, NoClub, num, Num, Outcome, PageHead, Panel, Seg, Sel, Tabs, useForm } from "../ui.tsx";
@@ -29,17 +30,27 @@ function Lineup({ v, up, d }: { v: Any; up: (p: Any) => void; d: Any }) {
     </div>
   );
 }
+/** Runde aus einer Liste wählen. Spieltage bekommen eine Zahl, alles andere geht als eigener Text. */
+function Round({ type, value, onChange }: { type: string; value: string; onChange: (v: string) => void }) {
+  const { name, leg } = split(value), day = /^(\d+)\. Spieltag$/.exec(name), l = roundsFor(type), [own, setOwn] = useState(!!name && !day && !l.includes(name)), [num, setNum] = useState(!!day), mode = own ? "eigen" : num ? "tag" : name;
+  return <>
+    <Field label="Runde"><Sel value={mode} placeholder="Nicht angegeben" onChange={(v) => { setOwn(v === "eigen"); setNum(v === "tag"); onChange(v === "eigen" || v === "tag" ? "" : join(v, twoLegs(v) ? leg : "")); }} options={[...(type === "friendly" ? [] : [["tag", "Spieltag …"] as [string, string]]), ...l.map((x) => [x, x] as [string, string]), ["eigen", "Anderer Text …"]]} /></Field>
+    {num && !own && <Field label="Welcher Spieltag?"><Num value={day ? +day[1]! : null} onChange={(n) => onChange(n ? `${n}. Spieltag` : "")} min={1} max={60} /></Field>}
+    {own && <Field label="Name der Runde"><input className="field" value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} /></Field>}
+    {!own && !num && twoLegs(name) && <Field label="Hin oder zurück"><Sel value={leg} placeholder="Nur ein Spiel" onChange={(v) => onChange(join(name, v))} options={[...LEGS]} /></Field>}
+  </>;
+}
 function Editor({ m, d, onSaved, onNew }: { m: Any | null; d: Any; onSaved: (id: string | null) => void; onNew: () => void }) {
   const g = useGame(), pl = g.player, f = useForm<Any>(m ? fromMatch(m, d, pl) : blank(d, pl)), { v, up, on } = f, [more, setMore] = useState(!pl), [mode, setMode] = useState<"result" | "plan">(m?.status === "played" || (m && m.date <= d.date) || !m ? "result" : "plan");
-  const played = m?.status === "played", result = mode === "result", base = v.date && v.competition.trim().length > 1 && v.opponent.trim().length > 1, ok = base && (!result || (v.gf != null && v.ga != null)), inv = pl && (v.goals ?? 0) + (v.assists ?? 0) > (v.gf ?? 99), known = d.competitions.some((c: Any) => c.name.toLowerCase() === v.competition.toLowerCase());
+  const played = m?.status === "played", result = mode === "result", base = v.date && v.competition.trim().length > 1 && v.opponent.trim().length > 1, ok = base && (!result || (v.gf != null && v.ga != null)), inv = pl && (v.goals ?? 0) + (v.assists ?? 0) > (v.gf ?? 99), same = (n: string) => n.trim().toLowerCase().replace(/^uefa\s+/, ""), known = d.competitions.find((c: Any) => c.name.toLowerCase() === v.competition.trim().toLowerCase()) ?? d.competitions.find((c: Any) => same(c.name) === same(v.competition)), type = v.competition_type || known?.type || typeOf(v.competition) || "cup";
   const save = async () => {
     const i = toInput(v, pl);
-    if (!result) { const r = await g.run("match.plan", { date: i.date, competition: i.competition, ...(i.competition_type ? { competition_type: i.competition_type } : {}), opponent: i.opponent, venue: i.venue, team: i.team, round: i.round, derby: i.derby }, { ok: `Spiel gegen ${i.opponent} geplant.` }); if (r) { f.set(blank(d, pl)); onSaved(null); } return; }
+    if (!result) { const r = await g.run(m ? "match.update" : "match.plan", { ...(m ? { id: m.id } : {}), date: i.date, competition: i.competition, ...(i.competition_type ? { competition_type: i.competition_type } : {}), opponent: i.opponent, venue: i.venue, team: i.team, round: i.round, derby: i.derby }, { ok: m ? "Termin geändert." : `Spiel gegen ${i.opponent} geplant.` }); if (r && m) onSaved(m.id); else if (r) { f.set(blank(d, pl)); onSaved(null); } return; }
     const r = await g.run("match.save", i, { ok: played ? "Spieltag korrigiert, alle Folgen neu berechnet." : `${i.gf}:${i.ga} gegen ${i.opponent}. Statistik, Finanzen und Umfeld sind aktualisiert.` }); if (r) onSaved(r.id);
   };
   return (
     <Panel title={played ? "Spieltag bearbeiten" : m ? "Geplantes Spiel" : "Spieltag erfassen"} aside={m && <Btn small tone="ghost" onClick={onNew}><Plus size={14} />Neues Spiel</Btn>}>
-      {!played && <div className="mb-4"><Seg label="Eingabeart" value={mode} onChange={setMode} options={m ? [["result", "Ergebnis eintragen"], ["plan", "Als geplant behalten"]] : [["result", "Ergebnis eintragen"], ["plan", "Nur planen"]]} /></div>}
+      {!played && <div className="mb-4"><Seg label="Eingabeart" value={mode} onChange={setMode} options={m ? [["result", "Ergebnis eintragen"], ["plan", "Nur den Termin ändern"]] : [["result", "Ergebnis eintragen"], ["plan", "Nur planen"]]} /></div>}
       <form onSubmit={(e) => { e.preventDefault(); if (ok) save(); }}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Datum"><input type="date" className="field" value={v.date} min={d.season.start} max={d.season.end} onChange={on("date")} /></Field>
@@ -47,7 +58,7 @@ function Editor({ m, d, onSaved, onNew }: { m: Any | null; d: Any; onSaved: (id:
           <Field label="Ort"><Sel value={v.venue} onChange={on("venue")} placeholder={v.venue ? undefined : "Nicht bekannt"} options={[["H", "Heim"], ["A", "Auswärts"], ["N", "Neutral"]]} /></Field>
           <Field label="Wettbewerb" className="sm:col-span-2"><Combo value={v.competition} onChange={on("competition")} options={d.competitions.map((c: Any) => c.name)} /></Field>
           {!known && v.competition.trim().length > 1 && <Field label="Art des Wettbewerbs"><Sel value={v.competition_type} onChange={on("competition_type")} placeholder="Bitte wählen" options={Object.entries(COMPETITION_TYPE_LABEL) as [string, string][]} /></Field>}
-          <Field label="Runde"><input className="field" value={v.round} onChange={on("round")} placeholder="z. B. 5. Spieltag" maxLength={60} /></Field>
+          <Round key={type} type={type} value={v.round} onChange={on("round")} />
           {pl && d.national && <Field label="Mannschaft"><Sel value={v.team} onChange={on("team")} options={[["club", g.shell.club?.name ?? "Verein"], ["national", d.national]]} /></Field>}
           <div className="flex items-end pb-2"><Check checked={v.derby} onChange={on("derby")}>Derby</Check></div>
         </div>
@@ -69,7 +80,7 @@ function Editor({ m, d, onSaved, onNew }: { m: Any | null; d: Any; onSaved: (id:
           </div>}
           {!pl && v.team === "club" && <div className="mt-5"><h3 className="mb-2 text-[15px]">Aufstellung und Wechsel</h3><Lineup v={v} up={up} d={d} /></div>}
         </>}
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4"><Btn type="submit" tone="main" disabled={!ok || g.busy}>{result ? (played ? "Änderungen speichern" : "Spieltag speichern") : m ? "Behalten" : "Spiel planen"}</Btn>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4"><Btn type="submit" tone="main" disabled={!ok || g.busy}>{result ? (played ? "Änderungen speichern" : "Spieltag speichern") : m ? "Termin speichern" : "Spiel planen"}</Btn>
           {played && <Ask title="Spieltag zurücksetzen?" text="Das Ergebnis wird entfernt und alle daraus entstandenen Prämien, Reaktionen, Meldungen und Wertänderungen werden zurückgenommen. Die Begegnung bleibt als geplantes Spiel erhalten." action="Zurücksetzen" onYes={() => g.run("match.reset", { id: m.id, keep: true }, { ok: "Spieltag zurückgesetzt." })}><RotateCcw size={15} />Zurücksetzen</Ask>}
           {m && <Ask bad title="Spiel löschen?" text={played ? "Das Spiel verschwindet samt aller Folgen." : "Das geplante Spiel wird entfernt."} action="Löschen" onYes={async () => { if (await g.run("match.reset", { id: m.id, keep: false }, { ok: "Spiel gelöscht." })) onNew(); }}><Trash2 size={15} />Löschen</Ask>}
           {result && v.date > d.date && <span className="text-[13px] text-mute">Die Zeit läuft beim Speichern bis {fmtDate(v.date)} weiter.</span>}
@@ -96,7 +107,7 @@ export function Matchday() {
   const m = useMemo(() => d?.matches.find((x: Any) => x.id === id) ?? null, [d, id]);
   if (!d) return <Loading />;
   const list = d.matches.filter((x: Any) => !filter || x.comp === filter), planned = list.filter((x: Any) => x.status === "planned").reverse(), played = list.filter((x: Any) => x.status === "played"), comps = [...new Set(d.matches.map((x: Any) => x.comp))] as string[];
-  const Row = ({ x }: { x: Any }) => <li><button onClick={() => g.go(`matchday?id=${x.id}`)} aria-current={x.id === id || undefined} className={cx("flex w-full items-center gap-3 rounded-md px-2 py-2 text-left", x.id === id ? "bg-raised" : "hover:bg-raised/60")}>{x.status === "played" ? <Outcome gf={x.gf} ga={x.ga} pens={x.pens} /> : <Crest c={x.opp ?? { short: x.opponent.slice(0, 3).toUpperCase() }} size={20} />}<span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.venue === "A" ? "bei " : ""}{x.opponent}{x.team === "national" && <span className="text-mute"> (Nationalteam)</span>}</span><span className="num block truncate text-[12.5px] text-mute">{fmtDate(x.date)} · {x.comp}</span></span>{x.status === "played" ? <span className="num text-right"><span className="block font-bold">{x.gf}:{x.ga}</span>{g.player && <span className="block text-[12.5px] text-mute">{x.minutes ? `${x.goals}/${x.assists}${x.rating != null ? ` · ${num(x.rating, 1)}` : ""}` : "–"}</span>}</span> : x.date < d.date && <Chip tone="warn">offen</Chip>}</button></li>;
+  const Row = ({ x }: { x: Any }) => <li><button onClick={() => g.go(`matchday?id=${x.id}`)} aria-current={x.id === id || undefined} className={cx("flex w-full items-center gap-3 rounded-md px-2 py-2 text-left", x.id === id ? "bg-raised" : "hover:bg-raised/60")}>{x.status === "played" ? <Outcome gf={x.gf} ga={x.ga} pens={x.pens} /> : <Crest c={x.opp ?? { short: x.opponent.slice(0, 3).toUpperCase() }} size={20} />}<span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.venue === "A" ? "bei " : ""}{x.opponent}{x.team === "national" && <span className="text-mute"> (Nationalteam)</span>}</span><span className="num block truncate text-[12.5px] text-mute">{fmtDate(x.date)} · {x.comp}{x.round ? `, ${x.round}` : ""}</span></span>{x.status === "played" ? <span className="num text-right"><span className="block font-bold">{x.gf}:{x.ga}</span>{g.player && <span className="block text-[12.5px] text-mute">{x.minutes ? `${x.goals}/${x.assists}${x.rating != null ? ` · ${num(x.rating, 1)}` : ""}` : "–"}</span>}</span> : x.date < d.date && <Chip tone="warn">offen</Chip>}</button></li>;
   return (
     <>
       <PageHead title="Matchday Center" text="Ein Eintrag aktualisiert Statistik, Formkurve, Marktwert, Prämien, Beziehungen und Medien. Korrigierst du ein Spiel, werden seine Folgen neu berechnet."><Btn tone="main" onClick={() => g.go("sync?k=foto")}><Camera size={17} />Ergebnis fotografieren</Btn><Btn onClick={() => g.go("sync?k=matches")}>Mehrere importieren</Btn></PageHead>
@@ -105,6 +116,7 @@ export function Matchday() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
           <div className="min-w-0 space-y-4">
             <Editor key={`${m?.id ?? "neu"}-${m?.revision ?? 0}-${m?.status ?? ""}-${fresh}`} m={m} d={d} onSaved={(x) => (x ? g.go(`matchday?id=${x}`) : setFresh(fresh + 1))} onNew={() => { g.go("matchday"); setFresh(fresh + 1); }} />
+            {m?.status === "played" && <Panel title="Trikot"><div className="flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1 basis-60 text-soft">Tausch dein Trikot mit einem Gegner oder heb deins auf. Beides kostet, weil der Verein dir den Ersatz berechnet.</p><Btn onClick={() => g.go(`vitrine?t=trikots&m=${m.id}`)}>Trikot holen</Btn></div></Panel>}
             {m?.status === "played" && <Panel title="Was dieses Spiel ausgelöst hat">{m.effects.length || m.money.length ? <div className="space-y-3"><EffectList items={m.effects} />{m.money.length > 0 && <ul className="num">{m.money.map((t: Any, i: number) => <li key={i} className="flex justify-between border-b border-line py-1 last:border-0"><span>{t.description}</span><span className={t.amount < 0 ? "text-bad" : "text-good"}>{money(t.amount, true)}</span></li>)}</ul>}</div> : <p className="text-mute">Keine messbaren Folgen.</p>}</Panel>}
           </div>
           <div className="space-y-4">
