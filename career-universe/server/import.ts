@@ -101,26 +101,10 @@ export function previewImport(kind: ImportKind, text: string): { fields: { key: 
       values[key] = v;
       if (v === null && (req || String(raw ?? "").trim())) errors.push(req && !String(raw ?? "").trim() ? `${label} fehlt` : `${label}: „${raw}“ nicht erkannt`);
     }
+    if (kind === "matches" && values.minutes == null && (values.goals || values.assists || values.rating)) errors.push("Minuten fehlen: Trage deine Einsatzzeit ein, damit Tore, Vorlagen und Bewertung zählen.");
     return { values, errors };
   });
   return { fields: defs.map(([key, label, type, required]) => ({ key, label, type, required })), rows, unmapped: headers.filter((h) => !used.has(h)) };
-}
-/** Heuristische Zuordnung von OCR-Text eines Spielbildschirms. Ergebnis ist nur ein Vorschlag zur Prüfung. */
-export function guessFromOcr(text: string, clubs: string[], own: string | null): { match: Record<string, unknown>; profile: Record<string, unknown>; lines: string[] } {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), all = lines.join("\n"), n = (s: string) => norm(s).replace(/^(fc|sc|sv|vfb|vfl|tsg|1fc)|(fc|cf|ac)$/g, "");
-  const m: Record<string, unknown> = {}, p: Record<string, unknown> = {};
-  const score = all.match(/(?:^|\s)(\d{1,2})\s?[-:–]\s?(\d{1,2})(?=\s|$)/m), flat = norm(all);
-  const found = clubs.map((c) => ({ c, i: flat.indexOf(n(c)) })).filter((x) => x.i >= 0 && n(x.c).length > 3).sort((a, b) => a.i - b.i), opp = found.find((x) => x.c !== own), me = found.find((x) => x.c === own);
-  if (opp) m.opponent = opp.c;
-  if (score) { const home = !me || !opp || me.i <= opp.i; m.venue = home ? "H" : "A"; m.gf = Number(score[home ? 1 : 2]); m.ga = Number(score[home ? 2 : 1]); }
-  const num = (re: RegExp) => { const x = all.match(re); return x ? parseNumber(x[1]!) : null; };
-  const pair = (re: RegExp) => { const l = lines.find((x) => re.test(x)); const v = l?.match(/\d+(?:[.,]\d+)?/g)?.map((x) => parseNumber(x)!); return v?.length ? v[m.venue === "A" ? v.length - 1 : 0]! : null; };
-  for (const [k, re] of [["possession", /ballbesitz|possession/i], ["shots", /^\D*(sch[uü]sse|shots)\b(?!.*(tor|target))/i], ["passes", /p[aä]sse|passes/i], ["corners", /ecken|corners/i], ["fouls", /fouls/i], ["xg", /xg|erwartete tore|expected/i]] as const) { const v = pair(re); if (v != null) m[k] = v; }
-  const set = (o: Record<string, unknown>, k: string, v: number | null, lo: number, hi: number) => { if (v != null && v >= lo && v <= hi) o[k] = v; };
-  set(m, "rating", num(/(?:bewertung|rating|note)\D{0,12}(\d{1,2}[.,]\d)/i), 1, 10); set(m, "goals", num(/(?:^|\n)\D*\b(?:tore|goals)\b\D{0,8}(\d{1,2})\b/i), 0, 15); set(m, "assists", num(/(?:vorlagen|assists)\D{0,8}(\d{1,2})\b/i), 0, 15); set(m, "minutes", num(/(?:minuten|minutes)\D{0,8}(\d{1,3})\b/i), 0, 130);
-  set(p, "overall", num(/(?:gesamt|overall|ges\b|ovr)\D{0,10}(\d{2})\b/i), 40, 99); set(p, "potential", num(/(?:potenzial|potential)\D{0,10}(\d{2})\b/i), 40, 99);
-  set(p, "market_value", num(/(?:marktwert|value)\D{0,8}([\d.,]+\s?(?:mio\.?|m|k|tsd\.?)?)/i), 1000, 5e8); set(p, "wage", num(/(?:gehalt|wage)\D{0,8}([\d.,]+\s?(?:mio\.?|m|k|tsd\.?)?)/i), 50, 5e6);
-  return { match: m, profile: p, lines };
 }
 export const matchInput = z.object({
   id: z.string().optional(), date: z.string().refine(isIsoDate, "Ungültiges Datum"), competition: z.string().trim().min(2, "Wettbewerb fehlt").max(80), competition_type: z.enum(COMPETITION_TYPES).optional(), opponent: z.string().trim().min(2, "Gegner fehlt").max(80), venue: z.enum(["H", "A", "N"]), team: z.enum(["club", "national"]).default("club"), round: z.string().max(60).nullish(), derby: z.boolean().default(false),

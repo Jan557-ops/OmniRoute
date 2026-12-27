@@ -80,7 +80,7 @@ export function monthlySponsorReview(ctx: Ctx) {
       email(ctx, d.name, "Kündigung der Partnerschaft", "Da vereinbarte Leistungen wiederholt ausgeblieben sind, beenden wir den Vertrag mit sofortiger Wirkung.", { link: "sponsoren" });
       ctx.adjust("media", -2, `${d.name} kündigt Partnerschaft`);
       ctx.note("sponsor", `${d.name} kündigt den Vertrag`, "sponsoren");
-    } else if (missing) email(ctx, d.name, "Erinnerung an vereinbarte Beiträge", `Im laufenden Monat fehlten ${missing} vereinbarte Werbebeiträge. Bitte holen Sie dies zeitnah nach (Smartphone → Social).`, { link: "smartphone" });
+    } else if (missing && !ctx.one("SELECT 1 x FROM message WHERE career_id=? AND channel='email' AND sender_name=? AND subject='Erinnerung an vereinbarte Beiträge' AND date>?", d.name, addDays(ctx.date, -100))) email(ctx, d.name, "Erinnerung an vereinbarte Beiträge", `Im laufenden Monat fehlten ${missing} vereinbarte Werbebeiträge. Bitte holen Sie dies zeitnah nach (Smartphone → Social).`, { link: "smartphone" });
   }
 }
 export function dailySponsors(ctx: Ctx) {

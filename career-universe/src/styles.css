@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-pitch: #0e1217;
+  --color-deep: #0a0d11;
+  --color-panel: #151b22;
+  --color-raised: #1c242d;
+  --color-line: #28323d;
+  --color-edge: #3a4754;
+  --color-ink: #eef2f5;
+  --color-soft: #b4c0cb;
+  --color-mute: #8c9ba9;
+  --color-lamp: #f6c85f;
+  --color-lampdeep: #d9a93b;
+  --color-good: #3fbf7f;
+  --color-bad: #f07167;
+  --color-warn: #f0a848;
+  --color-club: var(--club, #f6c85f);
+}
+@layer base {
+  html { background: var(--color-pitch); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  body { font-size: 14px; line-height: 1.5; min-height: 100dvh; }
+  button, select, input[type="checkbox"], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-lamp); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3 { font-stretch: 118%; font-weight: 680; letter-spacing: -0.01em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-lamp); color: #14181d; }
+  * { scrollbar-color: var(--color-edge) transparent; scrollbar-width: thin; }
+}
+@utility num { font-variant-numeric: tabular-nums; }
+@utility wide { font-stretch: 122%; }
+@utility narrow { font-stretch: 82%; }
+@utility field { @apply w-full min-w-0 rounded-md border border-line bg-deep px-3 py-2 text-ink placeholder:text-mute/70 hover:border-edge focus:border-lamp focus:outline-none; color-scheme: dark; }
+
+/* Flutlicht: ein einzelner, vereinsfarbener Lichtkegel hinter der Begegnung */
+.beam { background: radial-gradient(90% 130% at 12% -20%, color-mix(in oklab, var(--color-club) 34%, transparent), transparent 62%), linear-gradient(#171e26, #131920); }
+.panel-in { animation: rise .28s cubic-bezier(.2,.7,.3,1) both; }
+.toast-in { animation: slide .26s cubic-bezier(.2,.7,.3,1) both; }
+.fade-in { animation: fade .16s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes slide { from { opacity: 0; transform: translateX(18px); } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+.recharts-surface:focus { outline: none; }
+
+/* Lange Inhalte dürfen Rasterspalten nie breiter machen als den Bildschirm. */
+@layer base { .grid > * { min-width: 0; } }

@@ -3,6 +3,9 @@ import { rewindTo } from "../server/db/history.ts";
 import { aggregate } from "../shared/stats.ts";
 import { VIEWS, view } from "../server/views.ts";
 import type { CreateInput } from "../server/engine/create.ts";
+import { loadParts } from "../server/db/history.ts";
+import { Store } from "../server/db/store.ts";
+import { pack, split } from "../web/saves.ts";
 import { playSeason, setup, snapshot } from "./helpers.ts";
 
 const SEASONS = 6;
@@ -39,6 +42,10 @@ export function simulate(name: string, input: CreateInput) {
         // Kein offenes Ereignis bleibt über seine Frist hinaus liegen
         const d = w.store.one("SELECT game_date d FROM career WHERE id=?", w.id)!.d; expect(w.all("SELECT id FROM event_instance WHERE career_id=? AND status='open' AND due<?", d)).toEqual([]);
         for (const v of Object.keys(VIEWS)) { const t = performance.now(), j = JSON.stringify(view(w.store, w.id, v)); expect(j, v).not.toMatch(/NaN|\{\w+\}/); expect(performance.now() - t, `${v} zu langsam`).toBeLessThan(700); }
+      });
+      it("passt nach allen Saisons in die Kontospeicherung und lädt unverändert", () => {
+        const parts = split(w.store, w.id), sizes = parts.map((t) => pack(t).length); expect(Math.max(...sizes)).toBeLessThan(240_000); expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(4_000_000);
+        const b = new Store(); loadParts(b, w.id, parts.flatMap((t) => JSON.parse(t)), []); expect(snapshot({ store: b, id: w.id })).toEqual(snapshot(w)); b.close();
       });
       it("lässt sich über einen Saisonwechsel hinweg exakt zurückspulen", () => {
         const s = snapshot(w); playSeason(w, "rewind", 0.1);

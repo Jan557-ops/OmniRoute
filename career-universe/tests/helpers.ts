@@ -27,17 +27,17 @@ export function result(rng: Rng, strength: number, coach: boolean): Row {
   return { gf, ga, minutes, started: minutes > 60, goals, assists, rating, yellow: rng.chance(0.14) ? 1 : 0, ...(rng.chance(0.02) ? { injury: "Muskelfaserriss", injury_days: rng.int(10, 45) } : {}) };
 }
 /** Spielt eine komplette Saison: 34 Ligaspiele, vier Pokalspiele; Angebote, Gespräche und Ereignisse werden beantwortet. */
-export function playSeason(w: World, seed: string, strength = 0.15) {
+export function playSeason(w: World, seed: string, strength = 0.15, rounds = 34) {
   const rng = new Rng(seed), s = w.one("SELECT * FROM season WHERE career_id=? AND status='active'")!, coach = w.store.one("SELECT mode FROM career WHERE id=?", w.id)!.mode === "coach";
   let d = addDays(s.start_date, 48); const dates: string[] = [];
   for (let i = 0; i < 34; i++) { dates.push(d); d = addDays(d, i === 16 ? 28 : 7); }
   let cup = 0;
-  for (const [i, date] of dates.entries()) {
+  for (const [i, date] of dates.slice(0, rounds).entries()) {
     playMatch(w, rng, date, s.league_id, OPP[i % OPP.length]!, i % 2 ? "A" : "H", coach, strength, i);
     if (i % 9 === 4 && cup++ < 4) playMatch(w, rng, addDays(date, 3), null, rng.pick(OPP), "A", coach, strength, i);
     react(w, rng);
   }
-  w.run("season.close", { final_rank: rng.int(5, 13), titles: strength > 0.5 ? ["DFB-Pokal"] : [], awards: [], next_start: addDays(s.end_date, 1) });
+  if (rounds >= 34) w.run("season.close", { final_rank: rng.int(5, 13), titles: strength > 0.5 ? ["DFB-Pokal"] : [], awards: [], next_start: addDays(s.end_date, 1) });
 }
 function playMatch(w: World, rng: Rng, date: string, league: string | null, opponent: string, venue: "H" | "A", coach: boolean, strength: number, i: number) {
   const comp = league ? w.store.one("SELECT name FROM competition WHERE id=?", league)!.name : "DFB-Pokal";

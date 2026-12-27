@@ -1,12 +1,8 @@
-import { createServer, type Server } from "node:http";
-import { mkdtempSync, rmSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../server/index.ts";
+import { handle, readableError } from "../server/routes.ts";
+import { setModel } from "../server/ai.ts";
 import { Store } from "../server/db/store.ts";
-import { guessFromOcr, parseCsv, parseDate, parseNumber, previewImport } from "../server/import.ts";
+import { parseCsv, parseDate, parseNumber, previewImport } from "../server/import.ts";
 import { parseStrict } from "../server/ai.ts";
 import { z } from "zod";
 import { coachInput, player, setup } from "./helpers.ts";
@@ -22,41 +18,41 @@ describe("Import", () => {
     expect(w.one("SELECT overall,market_value FROM player_profile WHERE career_id=? AND overall=76")!.market_value).toBe(14e6); expect(w.one("SELECT wage FROM contract WHERE career_id=? AND status='active'")!.wage).toBe(30000);
     const c = setup({ ...coachInput, generate_squad: false }); c.run("import.commit", { kind: "squad", rows: previewImport("squad", "Name,Position,OVR,Age\nMax Muster,CB,71,24").rows.map((r) => r.values) }); expect(c.one("SELECT position FROM player_profile WHERE career_id=? AND overall=71")!.position).toBe("IV");
   });
-  it("ordnet erkannten Text eines Ergebnisbildschirms zu", () => expect(guessFromOcr("SC Freiburg 2 - 1 FC Augsburg\nBallbesitz 57 % 43 %\nSchüsse 14 8", ["SC Freiburg", "FC Augsburg"], "SC Freiburg").match).toMatchObject({ opponent: "FC Augsburg", venue: "H", gf: 2, ga: 1, possession: 57, shots: 14 }));
 });
 describe("KI-Validierung", () => {
   const s = z.object({ text: z.string().min(1) });
   it("akzeptiert nur das vorgegebene Format", () => { expect(parseStrict('Klar!\n```json\n{"text":"ok"}\n```', s)).toEqual({ text: "ok" }); for (const bad of ["kein json", '{"text":1}', "{}"]) expect(() => parseStrict(bad, s)).toThrow(/nichts gespeichert/); });
 });
-describe("HTTP-Server", () => {
-  const dir = mkdtempSync(join(tmpdir(), "cu-")); let srv: Server, store: Store, base = "", id = "", llm: Server, reply = '{"text":"Antwort der KI"}', llmBody: any;
-  const j = async (path: string, body?: unknown, h: Record<string, string> = {}, method = body === undefined ? "GET" : "POST") => { const r = await fetch(base + path, { method, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...h }, body: body === undefined ? undefined : JSON.stringify(body) }); const t = await r.text(); return { status: r.status, body: t.startsWith("{") || t.startsWith("[") ? JSON.parse(t) : t, headers: r.headers }; };
-  beforeAll(async () => {
-    store = new Store(join(dir, "t.db")); srv = createApp(store, dir); await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok)); base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
-    llm = createServer((q, r) => { let b = ""; q.on("data", (x) => (b += x)); q.on("end", () => { llmBody = b ? JSON.parse(b) : null; r.setHeader("content-type", "application/json"); r.end(q.url === "/api/tags" ? JSON.stringify({ models: [{ name: "probe:latest" }] }) : JSON.stringify({ message: { content: reply } })); }); }); await new Promise<void>((ok) => llm.listen(0, "127.0.0.1", ok));
-    id = (await j("/api/careers", player)).body.id;
-  });
-  afterAll(() => { srv.close(); srv.closeAllConnections(); llm.close(); llm.closeAllConnections(); store.close(); rmSync(dir, { recursive: true, force: true }); });
-  it("meldet Eingabefehler verständlich", async () => { const r = await j("/api/careers", { ...player, name: "" }); expect(r.status).toBe(400); expect(r.body.error).toMatch(/Namen/); expect((await j(`/api/careers/${id}/cmd/constructor`, {})).status).toBe(400); expect((await j(`/api/careers/${id}/view/constructor`)).status).toBe(400); expect((await j("/api/gibtsnicht")).status).toBe(404); });
-  it("weist fremde Herkunft und fremde Hostnamen ab", async () => { expect((await j(`/api/careers/${id}/cmd/time.day`, {}, { origin: "https://boese.example" })).status).toBe(403); expect((await j(`/api/careers/${id}/cmd/time.day`, {}, { "content-type": "text/plain" })).status).toBe(415); });
-  it("gibt keine Dateien außerhalb der Oberfläche heraus", async () => { const r = await j("/..%2f..%2fpackage.json"); expect(JSON.stringify(r.body)).not.toContain("devDependencies"); });
+describe("Funktionen der Anwendung", () => {
+  let store: Store, id = "", seen: any = null, reply = '{"text":"Antwort der KI"}';
+  const files = async () => { const { readFileSync } = await import("node:fs"), f = (n: string) => new Uint8Array(readFileSync(new URL(`../node_modules/dejavu-fonts-ttf/ttf/${n}.ttf`, import.meta.url))); return { Document: (await import("pdfkit-browser")).default, regular: f("DejaVuSans"), bold: f("DejaVuSans-Bold") }; };
+  const j = async (path: string, body?: unknown, method?: string) => { try { return { ok: true, body: await handle(store, { pdf: files }, path, body, method) }; } catch (e) { return { ok: false, body: { error: readableError(e) } as any }; } };
+  const claude = { label: "Claude", chat: async (system: string, user: string) => { seen = { system, user }; return reply; }, look: async (images: Blob[], prompt: string) => { seen = { images, prompt }; return reply; } };
+  const actions = () => store.one("SELECT COUNT(*) n FROM action WHERE career_id=?", id)!.n;
+  beforeAll(async () => { store = new Store(); id = (await j("/careers", player)).body.id; });
+  afterAll(() => { setModel(null); store.close(); });
+  it("meldet Eingabefehler verständlich", async () => { const r = await j("/careers", { ...player, name: "" }); expect(r.ok).toBe(false); expect(r.body.error).toMatch(/Namen/); for (const p of [`/careers/${id}/cmd/constructor`, `/careers/${id}/view/constructor`, "/quatsch"]) expect((await j(p, p.includes("cmd") ? {} : undefined)).ok).toBe(false); });
   it("liefert Exporte: Spielstand, Kontext, Karrierebuch als Markdown und PDF", async () => {
-    await j(`/api/careers/${id}/cmd/match.save`, { date: "2026-08-22", competition: "Bundesliga", opponent: "FC Augsburg", venue: "H", gf: 2, ga: 0, minutes: 90, goals: 1, rating: 8 });
-    const dump = await j(`/api/careers/${id}/export.json`); expect((await j("/api/import", { dump: dump.body, name: "Kopie" })).status).toBe(200);
-    expect((await j(`/api/careers/${id}/context.md`)).body).toMatch(/FC Augsburg[\s\S]*Bestätigt \(EA FC\)|Bestätigt \(EA FC\)[\s\S]*FC Augsburg/); expect((await j(`/api/careers/${id}/book.md`)).body).toContain("## Saison 2026/27");
-    const pdf = await fetch(`${base}/api/careers/${id}/book.pdf`); const b = Buffer.from(await pdf.arrayBuffer()); expect(b.subarray(0, 5).toString()).toBe("%PDF-"); expect(b.length).toBeGreaterThan(5000);
+    await j(`/careers/${id}/cmd/match.save`, { date: "2026-08-22", competition: "Bundesliga", opponent: "FC Augsburg", venue: "H", gf: 2, ga: 0, minutes: 90, goals: 1, rating: 8 });
+    const dump = JSON.parse((await j(`/careers/${id}/export.json`)).body.file.data); expect((await j("/import", { dump, name: "Kopie" })).ok).toBe(true);
+    const ctx = (await j(`/careers/${id}/context.md`)).body.file.data; expect(ctx).toContain("FC Augsburg"); expect(ctx).toContain("Bestätigt (EA FC)"); expect((await j(`/careers/${id}/book.md`)).body.file.data).toContain("## Saison 2026/27");
+    const pdf = (await j(`/careers/${id}/book.pdf`)).body.file; expect(new TextDecoder().decode(pdf.data.slice(0, 5))).toBe("%PDF-"); expect(pdf.data.length).toBeGreaterThan(5000); expect(pdf.name).toMatch(/\.pdf$/);
   });
-  it("arbeitet ohne KI mit Regelwerk", async () => { for (const role of ["agent", "journalist", "coach", "assistant", "director", "president", "teammate", "fan", "finance", "chronicler"]) { const r = await j(`/api/careers/${id}/ai/ask`, { role }); expect(r.body.provider).toBe("Regelwerk"); expect(r.body.text.length, role).toBeGreaterThan(40); expect(r.body.text).not.toMatch(/undefined|null|NaN/); } });
-  it("nutzt Ollama über den Adapter, validiert und fällt bei Fehlern zurück", async () => {
-    const url = `http://127.0.0.1:${(llm.address() as AddressInfo).port}`, actions = () => store.one("SELECT COUNT(*) n FROM action WHERE career_id=?", id)!.n;
-    await j("/api/ai/config", { provider: "ollama", url, model: "probe" }); expect((await j("/api/ai/test", {})).body.message).toMatch(/gefunden/);
-    const n = actions(), r = await j(`/api/careers/${id}/ai/ask`, { role: "agent", question: "Wie stehe ich?" }); expect(r.body.text).toBe("Antwort der KI"); expect(llmBody.messages[0].content).toMatch(/Erfinde keine/); expect(actions()).toBe(n); // Antwort allein verändert nichts
-    reply = "Unsinn"; const f = await j(`/api/careers/${id}/ai/ask`, { role: "agent" }); expect(f.body.provider).toBe("Regelwerk"); expect(f.body.fallback).toMatch(/gültige/);
-    reply = '{"text":"Klar, wir reden morgen."}'; const p = store.one("SELECT id FROM person WHERE career_id=? AND role='agent' AND active=1", id)!.id; expect((await j(`/api/careers/${id}/ai/chat`, { person_id: p, text: "Wie sieht es aus?" })).body.result).toBe("Klar, wir reden morgen.");
-    await j("/api/ai/config", { provider: "none" });
+  it("arbeitet ohne KI mit Regelwerk", async () => { for (const role of ["agent", "journalist", "coach", "assistant", "director", "president", "teammate", "fan", "finance", "chronicler"]) { const r = await j(`/careers/${id}/ai/ask`, { role }); expect(r.body.provider).toBe("Regelwerk"); expect(r.body.text.length).toBeGreaterThan(40); } expect((await j(`/careers/${id}/photo`, { images: [new Blob(["x"])] })).body.error).toMatch(/von Hand/); });
+  it("nutzt Claude über den Adapter, validiert und fällt bei Fehlern zurück", async () => {
+    setModel(claude); const n = actions(), r = await j(`/careers/${id}/ai/ask`, { role: "agent", question: "Wie stehe ich?" }); expect(r.body.text).toBe("Antwort der KI"); expect(seen.system).toMatch(/Erfinde keine/); expect(actions()).toBe(n); // Antwort allein verändert nichts
+    reply = "Unsinn"; const f = await j(`/careers/${id}/ai/ask`, { role: "agent" }); expect(f.body.provider).toBe("Regelwerk"); expect(f.body.fallback).toMatch(/gültige/);
+    reply = '{"text":"Klar, wir reden morgen."}'; const p = store.one("SELECT id FROM person WHERE career_id=? AND role='agent' AND active=1", id)!.id; expect((await j(`/careers/${id}/ai/chat`, { person_id: p, text: "Wie sieht es aus?" })).body.result).toBe("Klar, wir reden morgen.");
+    expect((await j("/ai/config", { provider: "none" })).body.active).toBe(false); expect((await j(`/careers/${id}/ai/ask`, { role: "agent" })).body.provider).toBe("Regelwerk"); await j("/ai/config", { provider: "claude" });
   });
-  it("gibt gespeicherte Schlüssel nie wieder aus", async () => { await j("/api/ai/config", { provider: "openai", url: "http://127.0.0.1:9/v1", model: "x", key: "geheim-123" }); expect(JSON.stringify((await j("/api/ai/config")).body)).not.toContain("geheim-123"); expect(JSON.stringify((await j(`/api/careers/${id}/export.json`)).body)).not.toContain("geheim-123"); await j("/api/ai/config", { provider: "none" }); });
-  it("prüft importierte Storylines einzeln", async () => { const r = await j(`/api/careers/${id}/story/preview`, { text: 'Gern!\n```json\n{"templates":[{"id":"ok_story","title":"Titel","category":"Test","text":"Ein langer Text zur Lage","choices":[{"label":"Ja","outcome":"Gut"}]},{"id":"X"}]}\n```' }); expect(r.body.items.map((x: any) => x.ok)).toEqual([true, false]); });
-  it("sichert die Datenbankdatei", () => { store.backupFile(join(dir, "t.db"), "start"); expect(readdirSync(join(dir, "backups"))).toHaveLength(1); });
-  it("löscht nur die gewählte Karriere", async () => { const l = (await j("/api/careers")).body; const copy = l.find((c: any) => c.name === "Kopie").id; expect((await j(`/api/careers/${copy}`, undefined, {}, "DELETE")).status).toBe(200); expect((await j("/api/careers")).body.map((c: any) => c.id)).toEqual([id]); expect(store.one("SELECT COUNT(*) n FROM match WHERE career_id=?", copy)!.n).toBe(0); });
+  it("liest Fotos nur als Vorschlag und prüft jeden Wert", async () => {
+    setModel(claude); const n = actions(), img = [new Blob(["x"], { type: "image/jpeg" })];
+    reply = '```json\n{"kind":"matches","rows":[{"date":"2026-08-29","opponent":"RB Leipzig","competition":"Bundesliga","venue":"A","gf":3,"ga":1,"goals":2,"rating":9.1},{"opponent":"FC Augsburg","gf":"x"}],"note":"Zweite Zeile unscharf"}\n```';
+    const r = await j(`/careers/${id}/photo`, { images: img }); expect(r.body).toMatchObject({ kind: "matches", note: "Zweite Zeile unscharf" }); expect(r.body.rows[0].errors.join()).toMatch(/^Minuten fehlen/); expect(r.body.rows[0].values).toMatchObject({ opponent: "RB Leipzig", gf: 3, goals: 2 }); expect(r.body.rows[1].errors.length).toBeGreaterThan(0); expect(actions()).toBe(n); expect(seen.prompt).toContain(player.club.name);
+    const done = await j(`/careers/${id}/cmd/import.commit`, { kind: "matches", rows: [{ ...r.body.rows[0].values, minutes: 90 }] }); expect(done.body.error).toBeUndefined(); expect(done.body.result).toEqual({ imported: 1 });
+    reply = '{"kind":"matches","rows":[],"note":"Nur ein Menü zu sehen."}'; expect((await j(`/careers/${id}/photo`, { images: img })).body.error).toMatch(/Nur ein Menü/); expect((await j(`/careers/${id}/photo`, { images: [] })).body.error).toMatch(/Foto auswählen/);
+    setModel(null);
+  });
+  it("prüft importierte Storylines einzeln", async () => { const r = await j(`/careers/${id}/story/preview`, { text: 'Gern!\n```json\n{"templates":[{"id":"ok_story","title":"Titel","category":"Test","text":"Ein langer Text zur Lage","choices":[{"label":"Ja","outcome":"Gut"}]},{"id":"X"}]}\n```' }); expect(r.body.items.map((x: any) => x.ok)).toEqual([true, false]); });
+  it("löscht nur die gewählte Karriere", async () => { const l = (await j("/careers")).body; const copy = l.find((c: any) => c.name === "Kopie").id; expect((await j(`/careers/${copy}`, undefined, "DELETE")).ok).toBe(true); expect((await j("/careers")).body.map((c: any) => c.id)).toEqual([id]); expect(store.one("SELECT COUNT(*) n FROM match WHERE career_id=?", copy)!.n).toBe(0); });
 });

@@ -35,7 +35,7 @@ export function callup(ctx: Ctx, result: "nominated" | "omitted", origin: "ingam
   if (!n) throw new UserError("Hinterlege zuerst eine Nationalität.");
   const window = o.window ?? windowKey(ctx.date), prev = ctx.one("SELECT * FROM callup WHERE career_id=? AND window=?", window);
   if (prev?.origin === "ingame" && origin === "simulated") return; // EA FC hat immer Vorrang.
-  const s = nationalScore(ctx), label = `${WINDOWS[window.slice(5)] ?? window.slice(5)} ${window.slice(0, 4)}`;
+  const s = nationalScore(ctx), label = `${WINDOWS[window.slice(5)] ?? new Date(`${window}-15`).toLocaleString("de-DE", { month: "long" })} ${window.slice(0, 4)}`;
   if (prev) {
     ctx.store.run("DELETE FROM news WHERE career_id=? AND source_type='callup' AND source_id=?", ctx.id, prev.id);
     ctx.save("callup", prev.id, { result, origin, tournament: o.tournament ?? null, note: o.note ?? null, date: ctx.date });

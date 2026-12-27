@@ -1,6 +1,4 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { MIGRATIONS } from "./migrations.ts";
 
 export type Row = Record<string, any>;
@@ -14,36 +12,21 @@ export class Store {
   private stmts = new Map<string, StatementSync>();
   private depth = 0;
 
-  constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    const existed = path !== ":memory:" && existsSync(path);
+  constructor(path = ":memory:") {
     this.db = new DatabaseSync(path);
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA cache_size=-16000; PRAGMA busy_timeout=4000;");
-    this.migrate(existed ? path : null);
+    this.db.exec("PRAGMA foreign_keys=ON; PRAGMA cache_size=-16000;");
+    this.migrate();
     this.installTriggers();
   }
 
-  private migrate(path: string | null) {
+  private migrate() {
     this.db.exec("CREATE TABLE IF NOT EXISTS schema_migration(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)");
     const have = new Set(this.all("SELECT version FROM schema_migration").map((r) => r.version));
-    const open = MIGRATIONS.filter((m) => !have.has(m.version));
-    if (open.length && path && have.size) this.backupFile(path, "vor-migration");
-    for (const m of open)
+    for (const m of MIGRATIONS.filter((x) => !have.has(x.version)))
       this.tx(() => {
         this.db.exec(m.sql);
         this.db.prepare("INSERT INTO schema_migration VALUES(?,?,?)").run(m.version, m.name, new Date().toISOString());
       });
-  }
-
-  /** Dateikopie des gesamten Datenbestands; behält die letzten zehn je Anlass. */
-  backupFile(path: string, tag: string): string {
-    const dir = join(dirname(path), "backups");
-    mkdirSync(dir, { recursive: true });
-    const target = join(dir, `${tag}-${new Date().toISOString().replace(/[:.]/g, "-")}.db`);
-    this.db.prepare("VACUUM INTO ?").run(target);
-    const old = readdirSync(dir).filter((f) => f.startsWith(tag)).sort().slice(0, -10);
-    for (const f of old) rmSync(join(dir, f));
-    return target;
   }
 
   /** Protokolliert jede Zeilenänderung innerhalb einer Aktion, damit sie exakt rückgängig gemacht werden kann. */

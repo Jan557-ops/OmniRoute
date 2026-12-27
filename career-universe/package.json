@@ -2,27 +2,25 @@
   "name": "career-universe",
   "version": "1.0.0",
   "private": true,
-  "description": "Career Universe – lokale Karrierebegleitung für EA SPORTS FC 27",
+  "description": "Career Universe – Karrierebegleitung für EA SPORTS FC 27 als Claude-Artefakt",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node scripts/start.mjs",
+    "dev": "vite",
     "build": "vite build",
-    "server": "node --disable-warning=ExperimentalWarning server/index.ts",
-    "dev": "node scripts/dev.mjs",
+    "preview": "vite preview --port 5270",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:seasons": "vitest run tests/seasons-player.test.ts tests/seasons-coach.test.ts",
+    "test:web": "CU_WEB=1 vitest run",
     "test:ui": "node tests/e2e/ui.mjs"
   },
   "dependencies": {
-    "@tesseract.js-data/deu": "^1.0.0",
-    "@tesseract.js-data/eng": "^1.0.0",
     "dejavu-fonts-ttf": "^2.37.3",
+    "fflate": "^0.8.4",
     "pdfkit": "^0.21.0",
-    "tesseract.js": "^7.0.0",
+    "sql.js": "^1.17.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -32,6 +30,7 @@
     "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^6.4.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

@@ -1,3 +1,4 @@
+import { aiState } from "./ai.ts";
 import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES, INFO_CLASS_LABEL } from "../shared/constants.ts";
 import { addDays, addMonths, ageAt, diffDays, monthOf, monthsBetween } from "../shared/dates.ts";
@@ -15,7 +16,7 @@ import { marketability } from "./engine/sponsors.ts";
 import { eligible, monthlyEventChance, storyFacts } from "./engine/story.ts";
 import { interestScore, STAGES, transferWindow } from "./engine/transfers.ts";
 import { describeEffect } from "./engine/effects.ts";
-import { FACTS } from "./story/schema.ts";
+import { describeCondition, FACTS } from "./story/schema.ts";
 import { allTemplates } from "./story/index.ts";
 
 const MATCH = "SELECT m.*, c.name comp, c.type comp_type, cl.name club_name, cl.short club_short, s.label season FROM match m JOIN competition c ON c.id=m.competition_id JOIN season s ON s.id=m.season_id LEFT JOIN club cl ON cl.id=m.club_id WHERE m.career_id=?";
@@ -24,7 +25,7 @@ const count = (c: Ctx, sql: string, ...p: any[]) => c.one(sql, ...p)!.n as numbe
 const oppClubs = (c: Ctx) => Object.fromEntries(c.all("SELECT name, short, color1, color2 FROM club WHERE career_id=?").map((x) => [x.name.toLowerCase(), { short: x.short, color1: x.color1, color2: x.color2 }]));
 const withClub = (map: Row, l: Row[]): Row[] => l.map((m) => ({ ...m, opp: map[m.opponent.toLowerCase()] ?? null }));
 
-export function listCareers(store: Store) {
+export function listCareers(store: Store): Row[] {
   return store.all("SELECT c.id, c.name, c.mode, c.game_date, c.status, c.updated_at, p.name person, cl.name club, cl.color1, cl.color2, s.label season FROM career c LEFT JOIN person p ON p.id=c.person_id LEFT JOIN club cl ON cl.id=c.club_id LEFT JOIN season s ON s.id=c.season_id ORDER BY c.updated_at DESC")
     .map((c) => ({ ...c, matches: store.one("SELECT COUNT(*) n FROM match WHERE career_id=? AND status='played'", c.id)!.n, seasons: store.one("SELECT COUNT(*) n FROM season WHERE career_id=?", c.id)!.n }));
 }
@@ -104,7 +105,7 @@ function storyView(c: Ctx) {
   return {
     open: ev.filter((e) => e.status === "open"), history: ev.filter((e) => e.status !== "open"), decisions: c.all("SELECT * FROM decision WHERE career_id=? ORDER BY date DESC, rowid DESC LIMIT 200"),
     planned: c.all("SELECT due, kind FROM scheduled WHERE career_id=? AND status='open' ORDER BY due").length, chance: monthlyEventChance(c), eligible: can.size,
-    templates: tpl.filter((t) => t.mode === "both" || t.mode === c.career.mode).map((t) => ({ id: t.id, title: t.title.replace(/\{\w+\}/g, "…"), category: t.category, conditions: t.conditions, chainOnly: t.chainOnly, rare: t.rare, possible: can.has(t.id), choices: t.choices.length, follow: t.choices.some((x) => x.next.length > 0) })), total: tpl.length,
+    templates: tpl.filter((t) => t.mode === "both" || t.mode === c.career.mode).map((t) => ({ id: t.id, title: t.title.replace(/\{\w+\}/g, "…"), category: t.category, conditions: t.conditions.map(describeCondition), chainOnly: t.chainOnly, rare: t.rare, possible: can.has(t.id), choices: t.choices.length, follow: t.choices.some((x) => x.next.length > 0) })), total: tpl.length,
     custom: c.all("SELECT * FROM custom_template WHERE career_id=? ORDER BY rowid DESC").map((t) => ({ id: t.id, template_id: t.template_id, active: t.active, title: t.data.title, category: t.data.category })), facts, factLabels: FACTS,
   };
 }
@@ -172,7 +173,7 @@ function hall(c: Ctx) {
 }
 function seasonView(c: Ctx) {
   const lg = c.season.league_id && c.one("SELECT * FROM competition WHERE career_id=? AND id=?", c.season.league_id);
-  return { season: c.season, preview: seasonReview(c, { ...c.season, final_rank: c.season.final_rank ?? coach.currentRank(c) }), rank: coach.currentRank(c), over: c.date >= c.season.end_date, date: c.date, league: lg || null, nextStart: addDays(c.season.end_date, 1), leagues: c.all("SELECT id,name,tier,country FROM competition WHERE career_id=? AND type='league' ORDER BY country, tier, name"), open: count(c, "SELECT COUNT(*) n FROM match WHERE career_id=? AND season_id=? AND status='planned'", c.season.id), titles: c.all("SELECT name FROM competition WHERE career_id=? AND type IN ('league','cup','continental') ORDER BY type, name").map((x) => x.name), awards: c.all("SELECT * FROM award WHERE career_id=? AND season_id=?", c.season.id), past: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? AND s.status='closed' ORDER BY s.start_date DESC") };
+  return { season: c.season, preview: seasonReview(c, { ...c.season, final_rank: c.season.final_rank ?? coach.currentRank(c) }), rank: coach.currentRank(c), over: c.date >= c.season.end_date, date: c.date, league: lg || null, nextStart: addDays(c.season.end_date, 1), leagues: c.all("SELECT id,name,tier,country FROM competition WHERE career_id=? AND type='league' ORDER BY country, tier, name"), open: count(c, "SELECT COUNT(*) n FROM match WHERE career_id=? AND season_id=? AND status='planned'", c.season.id), titles: c.all("SELECT name FROM competition WHERE career_id=? AND type IN ('league','cup','continental') AND (country IS NULL OR country='' OR country=? OR type='continental') ORDER BY type='league' DESC, type, name", (lg && lg.country) || '').map((x) => x.name), awards: c.all("SELECT * FROM award WHERE career_id=? AND season_id=?", c.season.id), past: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? AND s.status='closed' ORDER BY s.start_date DESC") };
 }
 const squadRows = (c: Ctx): Row[] => { const u = coach.squadUsage(c); return coach.squad(c).map((p) => ({ ...p, age: p.birth_date ? ageAt(p.birth_date, c.date) : null, usage: u.by.get(p.id) ?? null })); };
 function squadView(c: Ctx) {
@@ -199,8 +200,7 @@ function saves(c: Ctx) {
   return { checkpoints: c.store.all("SELECT id,name,kind,game_date,created_at,bytes FROM checkpoint WHERE career_id=? ORDER BY created_at DESC, rowid DESC", c.id), actions: c.store.all("SELECT id,created_at,date_before,date_after,command,label,(SELECT COUNT(*) FROM change_log l WHERE l.career_id=a.career_id AND l.action_id=a.id) changes FROM action a WHERE career_id=? ORDER BY id DESC LIMIT 250", c.id), date: c.date };
 }
 const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
-const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: publicAi(c.store) });
-export const publicAi = (s: Store) => { const a = s.setting<Row>("ai", { provider: "none" }); return { provider: a.provider ?? "none", url: a.url ?? "", model: a.model ?? "", hasKey: !!a.key }; };
+const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
 export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {

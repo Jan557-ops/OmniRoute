@@ -1,6 +1,3 @@
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import PDFDocument from "pdfkit";
 import type { Row } from "./db/store.ts";
 import { INFO_CLASS_LABEL } from "../shared/constants.ts";
 import { fmtDate, fmtLong } from "../shared/dates.ts";
@@ -43,13 +40,15 @@ export function bookMarkdown(c: Ctx): string {
   }
   return out.join("\n") + "\n";
 }
-export function bookPdf(c: Ctx): Promise<Buffer> {
-  const d = blocks(c), accent = c.club()?.color1 ?? "#c98a1b", ink = "#1a2027", soft = "#5b6875", doc = new PDFDocument({ size: "A4", margins: { top: 64, bottom: 64, left: 62, right: 62 }, bufferPages: true, info: { Title: `${d.title} – Karrierebuch`, Creator: "Career Universe" } });
-  const parts: Buffer[] = [], W = doc.page.width - 124;
-  const done = new Promise<Buffer>((ok, no) => { doc.on("data", (x: Buffer) => parts.push(x)); doc.on("end", () => ok(Buffer.concat(parts))); doc.on("error", no); });
+const joinBytes = (l: Uint8Array[]) => { const o = new Uint8Array(l.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of l) { o.set(x, i); i += x.length; } return o; };
+/** PDF-Bibliothek und Schriften kommen von außen, damit sie erst beim Export geladen werden. */
+export interface PdfKit { Document: new (o: object) => any; regular: Uint8Array; bold: Uint8Array }
+export function bookPdf(c: Ctx, kit: PdfKit): Promise<Uint8Array> {
+  const d = blocks(c), accent = c.club()?.color1 ?? "#c98a1b", ink = "#1a2027", soft = "#5b6875", doc = new kit.Document({ size: "A4", margins: { top: 64, bottom: 64, left: 62, right: 62 }, bufferPages: true, info: { Title: `${d.title} – Karrierebuch`, Creator: "Career Universe" } });
+  const parts: Uint8Array[] = [], W = doc.page.width - 124;
+  const done = new Promise<Uint8Array>((ok, no) => { doc.on("data", (x: Uint8Array) => parts.push(x)); doc.on("end", () => ok(joinBytes(parts))); doc.on("error", no); });
   // Eingebettete Schrift statt der PDF-Standardschriften, damit auch Namen wie „Łukasz“ oder „Şahin“ korrekt erscheinen.
-  const fdir = join(dirname(createRequire(import.meta.url).resolve("dejavu-fonts-ttf/package.json")), "ttf");
-  doc.registerFont("r", join(fdir, "DejaVuSans.ttf")); doc.registerFont("b", join(fdir, "DejaVuSans-Bold.ttf"));
+  doc.registerFont("r", kit.regular); doc.registerFont("b", kit.bold);
   const room = (h: number) => { if (doc.y + h > doc.page.height - 64) doc.addPage(); };
   doc.rect(0, 0, doc.page.width, doc.page.height).fill("#0e1217"); doc.rect(62, 250, 64, 6).fill(accent);
   doc.fillColor("#eef2f5").font("b").fontSize(38).text(d.title, 62, 280, { width: W }); doc.moveDown(0.4).font("r").fontSize(13).fillColor("#b3c0cb").text(d.sub, { width: W });

@@ -35,6 +35,24 @@ export function loadDump(s: Store, careerId: string, dump: Dump) {
   });
 }
 
+/** Setzt eine Karriere aus gespeicherten Tabellenteilen neu ein, einschließlich Änderungsprotokoll. Unbekannte Spalten älterer oder neuerer Stände werden ignoriert. */
+export function loadParts(s: Store, careerId: string, parts: [string, Row[]][], checkpoints: Row[]) {
+  const allowed = new Set(["career", ...s.careerTables, "action", "change_log"]);
+  s.tx(() => {
+    s.db.exec("PRAGMA defer_foreign_keys=ON; UPDATE log_ctx SET action_id=NULL");
+    for (const t of ["change_log", "action", "checkpoint"]) s.db.prepare(`DELETE FROM ${t} WHERE career_id=?`).run(careerId);
+    s.db.prepare("DELETE FROM career WHERE id=?").run(careerId);
+    // Aktionsnummern gelten im ganzen Speicher. Nur wenn eine andere geladene Karriere sie schon nutzt, werden neue vergeben.
+    const of = (t: string) => parts.filter((p) => p[0] === t).flatMap((p) => p[1]), clash = (t: string, rows: Row[]) => rows.length > 0 && !!s.one(`SELECT 1 x FROM ${t} WHERE id BETWEEN ? AND ? LIMIT 1`, rows[0]!.id, rows.at(-1)!.id);
+    const actions = of("action"), log = of("change_log"), remap = new Map<number, number>();
+    let next = clash("action", actions) ? (s.one("SELECT MAX(id) m FROM action")!.m as number) : 0; const freshLog = clash("change_log", log);
+    for (const r of actions) { if (next) remap.set(r.id, ++next); rawInsert(s, "action", next ? { ...r, id: next } : r); }
+    for (const [t, rows] of parts) if (allowed.has(t) && t !== "action" && t !== "change_log") for (const row of rows) rawInsert(s, t, row);
+    for (const r of log) { const row: Row = { ...r, action_id: remap.get(r.action_id) ?? r.action_id }; if (freshLog) delete row.id; rawInsert(s, "change_log", row); }
+    for (const c of checkpoints) s.db.prepare("INSERT INTO checkpoint VALUES(?,?,?,?,?,?,?,?)").run(c.id, careerId, c.name, c.kind, c.game_date, c.created_at, c.bytes, new Uint8Array(0));
+  });
+}
+
 /** Importiert einen Spielstand als neue, unabhängige Karriere (IDs werden auf einen neuen Schlüssel umgeschrieben). */
 export function importDump(s: Store, dump: Dump, name?: string): string {
   if (dump?.format !== DUMP_FORMAT || !dump.career || !dump.tables || !/^[0-9a-f]{10}$/.test(dump.key ?? "")) throw new UserError("Die Datei ist kein Career-Universe-Spielstand.");
@@ -59,7 +77,7 @@ export function createCheckpoint(s: Store, careerId: string, name: string, kind:
   const data = gzipSync(JSON.stringify(dump));
   const id = `cp-${newKey()}`;
   s.db.prepare("INSERT INTO checkpoint VALUES(?,?,?,?,?,?,?,?)").run(id, careerId, name, kind, dump.career.game_date, new Date().toISOString(), data.length, data);
-  const keep = kind === "manual" ? 200 : kind === "auto" ? 12 : 8;
+  const keep = kind === "manual" ? 200 : kind === "auto" ? 6 : 4;
   s.db.prepare("DELETE FROM checkpoint WHERE career_id=? AND kind=? AND id NOT IN (SELECT id FROM checkpoint WHERE career_id=? AND kind=? ORDER BY created_at DESC, rowid DESC LIMIT ?)").run(careerId, kind, careerId, kind, keep);
   return id;
 }

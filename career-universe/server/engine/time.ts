@@ -60,6 +60,8 @@ function dailyAppointments(ctx: Ctx) {
     for (const p of ctx.people("family", "friend")) deliver(ctx, p, `Alles Gute zum ${ageAt(me.birth_date, d)}. Geburtstag!`, { options: [{ id: "a", label: "Danke! Schön, dass ihr an mich denkt.", effects: ["sympathy.p+2", "morale+1"], reply: "Immer doch." }] });
     ctx.note("birthday", `Du wirst heute ${ageAt(me.birth_date, d)}`, "smartphone");
   }
+  // Verpasste Geburtstage und abgelaufene Fristen verschwinden von selbst aus der Aufgabenliste.
+  for (const t of ctx.all("SELECT id FROM task WHERE career_id=? AND status='open' AND dedupe LIKE 'bday:%' AND due<?", addDays(d, -4))) ctx.save("task", t.id, { status: "expired" });
   for (const p of ctx.all("SELECT * FROM person WHERE career_id=? AND active=1 AND role IN ('family','friend','teammate','coach','agent') AND substr(birth_date,6)=?", d.slice(5))) ctx.task(`${p.name} hat Geburtstag`, { detail: "Schreib eine kurze Nachricht.", due: addDays(d, 1), link: `smartphone?p=${p.id}`, dedupe: `bday:${p.id}:${d.slice(0, 4)}` });
   // Vierteljährliches Beratergespräch
   const agent = ctx.person("agent");

@@ -1,0 +1,54 @@
+# Career Universe
+
+Your career. Your decisions. Your legacy.
+
+Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private Seite in Claude (Artefakt) auf Handy, Tablet oder Laptop, während du auf der Konsole spielst. Eine Installation ist nicht nötig.
+
+## So benutzt du sie
+
+1. **Karriere anlegen:** Neue Karriere → Spieler oder Trainer, Verein, Vertrag, bisherige Statistik, Realismus. Was du nicht weißt, bleibt leer; es wird nichts dazuerfunden. Einstieg mitten in der Saison ist möglich.
+2. **Nach jedem Spiel:** Matchday Center → Ergebnis eintragen oder „Ergebnis fotografieren“. Claude liest das Foto vom Fernseher aus, du prüfst die Zeilen und übernimmst sie erst dann.
+3. **Zeit weiterstellen:** Mit Tag, Woche oder Spieltag oben rechts. Dabei entstehen Nachrichten, News, Interviews, Angebote, Buchungen und Story-Ereignisse.
+4. **Entscheidungen treffen:** Sie wirken auf Beziehungen, Ruf, Vertrag und Geld, teils erst Wochen später.
+5. **Saison abschließen:** Endplatzierung und Titel eintragen. Danach gibt es Rückblick, Ruhmeshalle und Karrierebuch (PDF oder Markdown).
+
+**Verklickt?** Unter „Spielstände“ kannst du jede Aktion zurückspulen, einen Checkpoint laden oder den Spielstand als Datei sichern und wieder einlesen.
+
+**Mehrere Geräte:** Der Stand liegt in deinem Claude-Konto. Offene Geräte übernehmen Änderungen von selbst. Außerhalb von Claude speichert die App nur im jeweiligen Browser („Lokal gespeichert“).
+
+**KI:** Alles funktioniert auch ohne. Mit Claude werden Texte abwechslungsreicher, und zehn Rollen (Berater, Trainer, Journalist …) antworten auf deine Karriere bezogen. Claude läuft nur, wenn du einen Knopf drückst, und zählt auf dein normales Claude-Kontingent. Umschalten: Seite „KI & Kontext“. Dort gibt es auch den Kontext-Export für andere Chats und den Import von Storylines.
+
+## Annahmen und Grenzen
+
+- EA bietet keine dokumentierte Schnittstelle zum Karrieremodus. Daten kommen deshalb von Hand, per CSV/JSON oder Foto; Spieldateien werden nicht angefasst.
+- Umgekehrt ändert die App nichts in EA FC. Virtuelle Angebote sind als solche gekennzeichnet. Ein Wechsel gilt erst, wenn du ihn im Spiel vollzogen und hier bestätigt hast.
+- Fotoerkennung kann sich irren, darum wird nie ungeprüft gespeichert. Gerade und nah fotografieren hilft.
+- Vereinsstärken und Finanzkraft sind Schätzwerte, die Ligen entsprechen der Saison 2025/26. Beides ist anpassbar; fehlende Vereine lassen sich frei anlegen.
+- Medien, Social-Media-Konten, Marken, Immobilien und Fahrzeugangebote sind fiktiv. Wappen sind selbst gezeichnete Platzhalter in Vereinsfarben.
+- Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
+- Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
+
+## Entwicklung
+
+Node 22.18 oder neuer.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+| Befehl | Zweck |
+| --- | --- |
+| `npm run build` | fertige Seite in `dist/`, so wird sie veröffentlicht |
+| `npm run typecheck` | Typprüfung |
+| `npm test` / `npm run test:web` | Regeln, Speicherung und sechs simulierte Saisons je Modus; `test:web` nutzt die Browser-Datenbank |
+| `npm run test:ui` | echter Browser: wichtige Abläufe und jede Schaltfläche (vorher bauen; braucht Playwright) |
+
+**Aufbau:** `shared/` Listen und Prüfschemas · `server/` Regelwerk und Datenmodell (SQLite, läuft im Browser als WebAssembly) · `web/` Browser-Datenbank, Speicherung im Konto, Anbindung an Claude · `src/` Oberfläche · `tests/` Tests.
+
+**Ablauf:** Die Oberfläche ruft `web/backend.ts`, dieses `server/routes.ts`. Jede Änderung ist ein geprüftes Kommando mit Protokoll, dadurch ist alles rückspulbar. KI-Antworten werden gegen ein Schema geprüft und können nur Texte liefern, keine Datenbankeinträge ändern. Weitere KI-Anbieter lassen sich über `setModel()` in `server/ai.ts` anschließen.
+
+**Neue Inhalte:** Story-Vorlagen liegen in `server/story/`, Vereine und Stammdaten in `server/data/`, das Datenmodell in `server/db/migrations.ts`.
