@@ -8,6 +8,8 @@ import { Ctx, revertSource, UserError } from "./engine/context.ts";
 import { addClub, baselineSchema } from "./engine/create.ts";
 import { OUTINGS, PLAN_KINDS } from "./data/outings.ts";
 import { bookOuting, outingSchema } from "./engine/outings.ts";
+import { destOf, goodOf } from "./data/web.ts";
+import { bookFlight, bookRide, bookStay, cancelTrip, flightSchema, haggle, OFFERS, order } from "./engine/web.ts";
 import { answerMessage, freeText, startTopic } from "./engine/chat.ts";
 import * as coach from "./engine/coach.ts";
 import { book, buyAsset, closeAccountCheck, income, sellAsset, toggleInsurance } from "./engine/finance.ts";
@@ -78,7 +80,14 @@ export const COMMANDS: Record<string, Def> = {
   "asset.buy": def(z.object({ table: z.enum(["property", "vehicle", "business"]), id }), () => "Objekt gekauft", (c, i) => buyAsset(c, i.table, i.id, "buy")),
   "asset.rent": def(z.object({ table: z.enum(["property", "vehicle"]), id }), () => "Objekt gemietet", (c, i) => buyAsset(c, i.table, i.id, "rent")),
   "asset.sell": def(z.object({ table: z.enum(["property", "vehicle", "business"]), id }), () => "Objekt abgegeben", (c, i) => { sellAsset(c, i.table, i.id); closeAccountCheck(c); }),
-  "property.residence": def(z.object({ id }), () => "Wohnsitz gewechselt", (c, i) => { const p = c.get("property", i.id); if (!["owned", "rented"].includes(p.status)) throw new UserError("Dieses Objekt gehört dir nicht."); c.store.run("UPDATE property SET residence=0 WHERE career_id=? AND residence=1", c.id); c.save("property", i.id, { residence: 1 }); }),
+  "property.residence": def(z.object({ id }), () => "Wohnsitz gewechselt", (c, i) => { const p = c.get("property", i.id); if (!["owned", "rented"].includes(p.status)) throw new UserError("Dieses Objekt gehört dir nicht."); if (p.dest) throw new UserError("Ein Ferienhaus kann nicht dein Hauptwohnsitz sein. Zum Training wäre es etwas weit."); c.store.run("UPDATE property SET residence=0 WHERE career_id=? AND residence=1", c.id); c.save("property", i.id, { residence: 1 }); }),
+  /* Internet */
+  "travel.flight": def(flightSchema, (i) => `Flug gebucht: ${destOf(i.dest)?.name ?? "Reise"}`, (c, i) => bookFlight(c, i)),
+  "travel.stay": def(z.object({ trip: id, stay: text(20) }), () => "Unterkunft gebucht", (c, i) => bookStay(c, i)),
+  "travel.ride": def(z.object({ trip: id, ride: text(20) }), () => "Mietwagen gebucht", (c, i) => bookRide(c, i)),
+  "travel.cancel": def(z.object({ trip: id }), () => "Reise storniert", (c, i) => { const r = cancelTrip(c, i.trip); closeAccountCheck(c); return r; }),
+  "web.order": def(z.object({ item: text(20), person_id: id.nullish() }), (i) => `Bestellt: ${goodOf(i.item)?.name ?? "Artikel"}`, (c, i) => order(c, i)),
+  "web.haggle": def(z.object({ table: z.enum(["property", "vehicle"]), id, offer: z.number().int().refine((n) => (OFFERS as readonly number[]).includes(n), "Ungültiges Angebot") }), () => "Über den Preis verhandelt", (c, i) => haggle(c, i)),
   /* Smartphone */
   "chat.answer": def(z.object({ id, option: text(20) }), () => "Nachricht beantwortet", (c, i) => answerMessage(c, i.id, i.option)),
   "chat.topic": def(z.object({ person_id: id, topic: text(20) }), () => "Gespräch begonnen", (c, i) => startTopic(c, i.person_id, i.topic)),

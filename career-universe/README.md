@@ -27,6 +27,7 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - Medien, Marken, Immobilien und Fahrzeugangebote sind fiktiv. Beiträge von Vereinen und Seiten wie 433 im Social-Media-Feed sind simuliert und beziehen sich nur auf deine eingetragenen Spiele.
 - Eigene Bilder für Social Media werden verkleinert und ohne Aufnahmeort als Upload des Artefakts gespeichert. Der Spielstand enthält nur die Kennung, deshalb fehlen sie in exportierten Dateien, die auf einem anderen Konto geöffnet werden.
 - Verabredungen im Chat (Restaurants, Ausflüge, Reisen) und ihre Preise sind erfunden. Gebucht wird erst, wenn du unter dem Chat auf „Ausmachen“ tippst; Geld geht am Tag der Verabredung ab.
+- Das Internet im Spiel (HardJet, Lifthansa, mobil.eh, ImmoWelpe und weitere) besteht aus erfundenen Parodien. Bezahlt wird mit Spielgeld. Flüge gehen ab dem Folgetag und nur in Zeiträumen ohne geplantes Spiel; kommt später eines dazu, wird die Reise vor dem Abflug nach den Regeln der Airline storniert.
 - Interviewfragen stützen sich nur auf eingetragene Daten. Eine Frage kommt erst wieder, wenn alle passenden schon dran waren; unbeantwortete Anfragen verfallen nach 14 Tagen (vor einem Spiel nach drei) ohne Folgen.
 - Wappen sind selbst gezeichnete Platzhalter in Vereinsfarben.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.

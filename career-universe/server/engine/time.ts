@@ -4,6 +4,7 @@ import { dailyCoach } from "./coach.ts";
 import { deliver } from "./chat.ts";
 import { hasInsurance, monthEndFinance, refreshMarkets } from "./finance.ts";
 import { createInterview, dailyInterviews, previewInterview } from "./interviews.ts";
+import { cancelTrip, dailyTrips } from "./web.ts";
 import { monthlyMarketDrift } from "./market.ts";
 import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
@@ -26,12 +27,13 @@ export function processDay(ctx: Ctx) {
   if (s.fitness < 96) ctx.save("persona_state", s.id, { fitness: clamp(s.fitness + 1.35, 0, 96) });
   dailyAppointments(ctx);
   if (weekday(d) === 1) weekly(ctx);
+  dailyTrips(ctx);
   dailyNear(ctx);
   dailyNational(ctx);
   dailyWorld(ctx);
   if (isMonthEnd(d)) { monthlySponsorReview(ctx); monthlyMarketDrift(ctx); monthEndFinance(ctx); }
   dailySponsors(ctx);
-  if (d.endsWith("-01")) refreshMarkets(ctx);
+  if (d.endsWith("-01") || !ctx.flag("web_market")) refreshMarkets(ctx);
   if (!ctx.isPlayer) dailyCoach(ctx);
   dailyMatches(ctx);
   dailyInterviews(ctx);
@@ -81,6 +83,7 @@ export function attend(ctx: Ctx, id: string, yes: boolean): string {
   const a = ctx.get("appointment", id, "Termin");
   if (a.status !== "planned") throw new UserError("Der Termin ist bereits abgeschlossen.");
   if (yes && a.date > ctx.date) throw new UserError(`Der Termin findet erst am ${fmtDate(a.date)} statt.`);
+  if (a.kind === "reise") { if (yes) throw new UserError("Der Flug geht von allein. Du musst nur den Tag weiterklicken."); return cancelTrip(ctx, a.ref_id); }
   if (yes && a.plan) return enjoy(ctx, a);
   ctx.save("appointment", id, { status: yes ? "done" : "cancelled" });
   ctx.closeTasks(`app:${id}`);

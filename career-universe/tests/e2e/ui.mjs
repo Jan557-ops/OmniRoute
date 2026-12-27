@@ -71,13 +71,22 @@ async function playerFlow() {
   // Löschen räumt den Kontospeicher auf
   await l.stored(); await l.go("spielstaende"); await l.btn("Alle Karrieren").click(); await l.getByRole("button", { name: /löschen/ }).first().click(); await l.locator(DLG).getByRole("button", { name: /löschen/i }).last().click(); await l.getByText("Noch keine Karriere gespeichert").waitFor(); await l.waitForTimeout(300); ok(![...acc.docs.keys()].some((k) => /car-/.test(k)), "Löschen entfernt alle Dokumente");
 }
+/** Internet: suchen, Flug zu zweit buchen, Hotel, verhandeln, Geschenk, stornieren. */
+async function webFlow() {
+  const acc = new Account(), p = await open(acc, { width: 412, height: 860 }, "Internet"); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "player.json")); await p.locator("#inhalt").waitFor(); await p.btn("Tag").click(); await p.waitForTimeout(700); await closeAll(p); const yes = (n) => p.locator(DLG).getByRole("button", { name: n, exact: true }).click(), shot = async (n) => { if (process.env.CU_SHOTS) await p.screenshot({ path: join(process.env.CU_SHOTS, `web-${n}.png`), fullPage: true }); };
+  await p.go("internet"); await p.fld("Im Internet suchen").fill("rom"); await shot("suche"); ok(!/Promenade/i.test(await p.locator("#inhalt section").first().innerText()), "Suche trifft Wortanfänge"); await p.getByRole("button", { name: /Flüge nach Rom/ }).click(); await p.btn("Toni Beispiel").click(); await shot("vergleich"); await p.getByRole("listitem").filter({ hasText: "HardJet" }).getByRole("button", { name: "Zum Angebot" }).click();
+  ok(await p.btn("Toni Beispiel").getAttribute("aria-pressed") === "true", "Begleitung bleibt beim Wechsel der Seite gewählt"); await p.getByRole("checkbox").first().click(); await shot("hardjet"); await p.btn("Jetzt buchen").click(); await yes("Buchen"); await p.getByText("Rom, 4 Nächte").waitFor(); await shot("hotel"); await p.btn("Buchen").click(); await yes("Buchen"); await p.getByText("Alles gebucht").waitFor();
+  await p.go("internet?s=sechst"); await p.btn("Mieten").click(); await yes("Mieten"); await p.getByText("Schon gebucht").waitFor(); await p.go("internet?s=mobileh"); await p.btn("5 % weniger?").click(); await p.getByText(/^Verkäufer: /).first().waitFor(); await shot("handeln");
+  await p.go("internet?s=amazonien"); await p.fld("Für wen?").selectOption({ label: "Geschenk für Toni Beispiel" }); await p.btn("Bestellen").click(); await yes("Bestellen"); await p.getByText("Deine Bestellungen").waitFor(); await shot("shop");
+  await p.go("internet"); await p.getByText("Deine Reisen").waitFor(); await shot("start"); await p.btn("Stornieren").click(); await yes("Stornieren"); await p.getByText("Deine Reisen").waitFor({ state: "detached" }); await p.go("smartphone"); await p.locator("#inhalt").getByRole("button", { name: /Toni Beispiel/ }).first().click(); await p.getByText(/Rom wird leider nichts/).first().waitFor(); await shot("chat"); await p.stored(); await p.context().close();
+}
 async function coachFlow() {
   const p = await open(null, { width: 1440, height: 900 }, "Trainer ohne Konto"); await p.getByLabel("Spielstand-Datei").setInputFiles(join(dir, "coach.json")); await p.locator("#inhalt").waitFor(); await p.stored();
   await p.go("taktik"); await p.btn("Vorschlag").click(); await p.btn("Matchplan speichern").click(); await p.waitForTimeout(200);
   await p.go("saison"); await p.fld("Abschlussplatz 2. Bundesliga").fill("3"); await p.btn("Saison abschließen").click(); await p.locator(DLG).getByRole("button").last().click(); await p.waitForTimeout(2500); await closeAll(p); ok(/2028\/29/.test(await p.locator("body").innerText()), "neue Saison läuft"); await p.stored();
   await p.reload(); await p.locator("#inhalt").waitFor(); ok(/2028\/29|Juli 2028/.test(await p.locator("body").innerText()), "Stand bleibt nach Neuladen");
 }
-const PAGES = { player: "dashboard matchday statistik nationalmannschaft transfers story smartphone smartphone?app=social smartphone?app=bank smartphone?app=kalender smartphone?app=mail news interviews beziehungen finanzen sponsoren lifestyle saison chronik sync sync?k=matches sync?k=foto ki spielstaende einstellungen".split(" "), coach: "dashboard matchday statistik kader taktik transfers vorstand verein story smartphone news interviews beziehungen finanzen sponsoren lifestyle saison chronik sync ki spielstaende einstellungen".split(" ") };
+const PAGES = { player: "dashboard matchday statistik nationalmannschaft transfers story smartphone smartphone?app=social smartphone?app=bank smartphone?app=kalender smartphone?app=mail internet internet?s=hardjet internet?s=lifthansa&d=rom internet?s=flugwurst&d=dubai internet?s=buchding internet?s=mobileh internet?s=bengel internet?s=casablank internet?s=amazonien news interviews beziehungen finanzen sponsoren lifestyle saison chronik sync sync?k=matches sync?k=foto ki spielstaende einstellungen".split(" "), coach: "dashboard matchday statistik kader taktik transfers vorstand verein story smartphone internet internet?s=privatjetzt&d=kreta internet?s=autoscheuch internet?s=karat news interviews beziehungen finanzen sponsoren lifestyle saison chronik sync ki spielstaende einstellungen".split(" ") };
 let clicks = 0; const dead = [];
 /** Jede Schaltfläche einmal drücken; danach muss sich etwas geändert haben. */
 async function crawl(mode, pages, n) {
@@ -99,7 +108,7 @@ async function crawl(mode, pages, n) {
   }
   await p.context().close();
 }
-const jobs = []; if (only !== "klicks") jobs.push(playerFlow(), coachFlow());
+const jobs = []; if (only !== "klicks") jobs.push(playerFlow(), coachFlow(), webFlow());
 if (only !== "ablauf") for (const m of ["player", "coach"]) { const l = PAGES[m]; for (let i = 0; i < 3; i++) jobs.push(crawl(m, l.filter((_x, j) => j % 3 === i), i)); }
 for (const j of jobs) j.catch(() => {});
 for (const r of await Promise.allSettled(jobs)) if (r.status === "rejected") errors.push(String(r.reason?.stack ?? r.reason).slice(0, 700));

@@ -1,5 +1,6 @@
 import { OUTINGS } from "./data/outings.ts";
 import { inMood, outingsFor } from "./engine/outings.ts";
+import { webView } from "./engine/web.ts";
 import { aiState } from "./ai.ts";
 import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES, INFO_CLASS_LABEL } from "../shared/constants.ts";
@@ -82,7 +83,7 @@ function statistics(c: Ctx) {
     matches: ms.map((m) => ({ id: m.id, date: m.date, status: m.status, team: m.team, opponent: m.opponent, venue: m.venue, gf: m.gf, ga: m.ga, pens: m.pens, minutes: m.minutes, goals: m.goals, assists: m.assists, rating: m.rating, yellow: m.yellow, red: m.red, motm: m.motm, comp: m.comp, comp_type: m.comp_type, club: m.club_name, season: m.season, possession: m.possession, shots: m.shots, opp_shots: m.opp_shots, xg: m.xg, opp_xg: m.opp_xg, table_rank: m.table_rank, formation: m.formation })),
     baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), seasons: c.all("SELECT s.*, cl.name club FROM season s LEFT JOIN club cl ON cl.id=s.club_id WHERE s.career_id=? ORDER BY s.start_date").map(({ review: _r, ...s }) => s), awards: c.all("SELECT a.*, s.label season FROM award a LEFT JOIN season s ON s.id=a.season_id WHERE a.career_id=? ORDER BY a.date DESC"),
     metrics: Object.fromEntries(["market_value", "wage", "overall", "followers", "reputation", "fans", "net_worth", "board", "club_cash", "club_image"].map((n) => [n, c.all("SELECT date, value FROM metric WHERE career_id=? AND name=? ORDER BY date", n)])),
-    earnings: c.all("SELECT substr(date,1,4) year, category, SUM(amount) amount FROM txn WHERE career_id=? AND account='personal' AND amount>0 AND reversed=0 AND category NOT IN ('start','property','vehicle','business_buy','storno') GROUP BY 1,2 ORDER BY 1"),
+    earnings: c.all("SELECT substr(date,1,4) year, category, SUM(amount) amount FROM txn WHERE career_id=? AND account='personal' AND amount>0 AND reversed=0 AND category NOT IN ('start','property','vehicle','business_buy','storno','travel') GROUP BY 1,2 ORDER BY 1"),
     records: records(ms as any, c.career.mode), squad: c.isPlayer ? [] : squadRows(c), current: c.season.label, national: national(c) ?? null,
   };
 }
@@ -210,7 +211,7 @@ function saves(c: Ctx) {
 const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
 const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
-export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
+export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {
   if (!Object.hasOwn(VIEWS, name)) throw new UserError("Unbekannte Ansicht");
   return VIEWS[name]!(new Ctx(store, careerId));

@@ -13,6 +13,7 @@ for (const [mode, input] of [["player", { ...player, name: "Mika Testmann" }], [
   const teams = [club, "FC Bayern München", "Borussia Dortmund", "RB Leipzig", "Bayer 04 Leverkusen", "VfB Stuttgart", "Eintracht Frankfurt", "VfL Wolfsburg"];
   imp("standings", teams.map((team, i) => ({ rank: ((i + 4) % 8) + 1, team, points: 40 - ((i + 4) % 8) * 3, played: 19 })));
   for (const [i, o] of ["FC Augsburg", "1. FC Union Berlin", "SV Werder Bremen"].entries()) w.run("match.plan", { date: addDays(c.game_date, 5 + i * 7), competition: w.store.one("SELECT name FROM competition WHERE id=(SELECT league_id FROM season WHERE career_id=? AND status='active')", w.id)!.name, opponent: o, venue: i % 2 ? "A" : "H", derby: i === 0 });
+  w.run("person.save", { name: "Toni Beispiel", role: "family", bio: "Partnerin seit 2025" });
   if (mode === "player") { w.run("national.callup", { result: "nominated", window: c.game_date.slice(0, 7) }); imp("offers", [{ club: "RB Leipzig", wage: 60000, years: 4, fee: 20000000 }]); }
   writeFileSync(`${dir}/${mode}.json`, JSON.stringify(dumpCareer(w.store, w.id))); w.store.close();
 }

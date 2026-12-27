@@ -40,6 +40,6 @@ export const TXN_CATEGORY: Record<string, string> = {
   start: "Startvermögen", salary: "Gehalt", signing_bonus: "Handgeld", goal_bonus: "Torprämie", assist_bonus: "Vorlagenprämie", win_bonus: "Siegprämie",
   title_bonus: "Titelprämie", sponsor: "Sponsoring", advert: "Werbung", business: "Unternehmensgewinn", business_buy: "Beteiligung", severance: "Abfindung", tax: "Steuern",
   agent_fee: "Beraterprovision", rent: "Miete", property: "Immobilien", vehicle: "Fahrzeuge", insurance: "Versicherung", insurance_payout: "Versicherungsleistung",
-  living: "Lebenshaltung", outing: "Unternehmungen", luxury: "Luxus", upkeep: "Unterhalt", event: "Ereignis", storno: "Storno", other: "Sonstiges",
+  living: "Lebenshaltung", outing: "Unternehmungen", travel: "Reisen", shopping: "Einkäufe", luxury: "Luxus", upkeep: "Unterhalt", event: "Ereignis", storno: "Storno", other: "Sonstiges",
   transfer_in: "Transferausgabe", transfer_out: "Transfererlös", wages: "Personalkosten", tv: "TV-Gelder", tickets: "Spieltagserlöse", club_sponsor: "Vereinssponsoren", project: "Vereinsprojekt", board: "Vorstandszuschuss",
 };

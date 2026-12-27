@@ -2,6 +2,7 @@ import type { Row } from "../db/store.ts";
 import { addDays, daysInMonth, diffDays, maxDate, minDate, monthOf, monthStart } from "../../shared/dates.ts";
 import { TXN_CATEGORY } from "../../shared/constants.ts";
 import { BUSINESSES } from "../data/names.ts";
+import { DESTS, distance, type Ground, type Origin, ORIGINS } from "../data/web.ts";
 import { clamp, Ctx, nice, round, UserError, type Source } from "./context.ts";
 import { money } from "./fmt.ts";
 
@@ -125,21 +126,41 @@ const CARS: [string, string, number, number][] = [
   ["Stadtflitzer Pico", "Kleinwagen", 16_000, 130], ["Volta Hatch E", "Kompakt (elektrisch)", 38_000, 160], ["Rehberg Tourer", "Kombi", 47_000, 240], ["Meridian Executive", "Limousine", 82_000, 420],
   ["Kestrel Ridge", "SUV", 96_000, 520], ["Falk Roadster", "Cabrio", 74_000, 430], ["Voltara GT", "Sportwagen (elektrisch)", 145_000, 780], ["Corsaro V8", "Sportwagen", 210_000, 1450],
   ["Aurelio Superleggera", "Supersportwagen", 390_000, 2900], ["Oldtimer Falk 1967", "Klassiker", 120_000, 900],
+  ["Smarties Fortwenig", "Kleinwagen", 12_000, 95], ["Fiasko 500", "Kleinwagen", 14_500, 110], ["Mini Kuper", "Kleinwagen", 31_000, 170], ["Folkswagen Gulf", "Kompakt", 29_000, 165], ["Hondi Zivil", "Kompakt", 27_000, 150], ["Toyoda Priusnis", "Kompakt (Hybrid)", 34_000, 140],
+  ["Dacianer Dusternis", "SUV", 19_500, 150], ["Schkoda Oktopus Kombi", "Kombi", 36_000, 190], ["Folfo V60 Elch", "Kombi", 55_000, 280], ["Tesslar Model Ö", "Limousine (elektrisch)", 58_000, 260], ["Ohdi A-Sechs", "Limousine", 71_000, 390], ["PMW Blinkerlos", "Limousine", 88_000, 480], ["Jiep Wrumms", "SUV", 64_000, 380],
+  ["Mörzedes G-Lände", "SUV", 185_000, 1100], ["Porschitz 9-Elfer", "Sportwagen", 172_000, 980], ["Lamborghetto Stiero", "Supersportwagen", 345_000, 2600], ["Ferracci Testaruhig", "Supersportwagen", 420_000, 3100], ["Rolls-Reuse Phantomschmerz", "Limousine", 510_000, 3400], ["Bugatschi Schironimo", "Supersportwagen", 2_950_000, 14_500],
 ];
 const COLORS = ["#b23a48", "#2f6690", "#3a3f47", "#c9ccd1", "#2d6a4f", "#d08c27", "#6d597a", "#0f1115"];
 
+/** Heimatflughafen: das Land steht an der Liga des Vereins, ohne Verein zählt die Nationalität. */
+export function originOf(ctx: Ctx): Origin {
+  const land = ctx.club() && ctx.one("SELECT country FROM competition WHERE career_id=? AND id=?", ctx.club()!.league_id)?.country, [name, lat, lon] = ORIGINS[land ?? ctx.self().nationality ?? ""] ?? ORIGINS.Deutschland!;
+  return { name, lat, lon };
+}
+const ABROAD: Record<Ground, [string, string, number, number, string[]][]> = {
+  strand: [["Villa", "Villa Sonnenbrand", 180, 420, ["Pool", "Meerblick", "Ziege inklusive", "Außendusche", "Grillplatz"]], ["Landhaus", "Finca Siesta", 140, 300, ["Olivenbäume", "Hängematte", "Innenhof", "Zitronenbaum"]], ["Apartment", "Strandwohnung Flipflop", 48, 95, ["Meerblick", "Klimaanlage", "Balkon", "Sand überall"]]],
+  stadt: [["Penthouse", "Penthouse Himmelwärts", 120, 280, ["Dachpool", "Skyline-Blick", "Concierge", "Klimaanlage"]], ["Loft", "Altbauloft Azulejo", 70, 150, ["Dachterrasse", "Hohe Decken", "Bäckerei im Haus", "Balkon"]]],
+  berg: [["Landhaus", "Hütte Zur Lawine", 110, 260, ["Kamin", "Sauna", "Skikeller", "Kuhglocken"]], ["Apartment", "Apartment Einkehrschwung", 50, 95, ["Balkon", "Skikeller", "Kachelofen"]]],
+};
 export function refreshMarkets(ctx: Ctx) {
   const m = monthOf(ctx.date), rng = ctx.rng("markets", m), club = ctx.club();
   const cityFactor = 0.8 + (club?.prestige ?? 50) / 140;
   ctx.store.run("DELETE FROM property WHERE career_id=? AND status='market'", ctx.id);
   ctx.store.run("DELETE FROM vehicle WHERE career_id=? AND status='market'", ctx.id);
-  for (let i = 0; i < 9; i++) {
-    const [kind, lo, hi, perM2, yieldPct, feats] = PROPERTY_KINDS[i < 6 ? i : rng.int(0, 5)]!;
+  for (let i = 0; i < 16; i++) {
+    const [kind, lo, hi, perM2, yieldPct, feats] = PROPERTY_KINDS[i < 12 ? i % 6 : i < 15 ? 0 : rng.int(1, 5)]!;
     const size = rng.int(lo, hi), district = rng.pick(DISTRICTS);
     const price = nice(size * perM2 * cityFactor * rng.range(0.8, 1.25));
     ctx.add("property", { name: `${kind} ${district}`, kind, location: `${district}${club ? ` · Raum ${club.short}` : ""}`, price, rent: round(price * yieldPct, 50), size, features: rng.sample(feats, rng.int(2, 3)), upkeep: round(price * 0.0009 + size * 2.5, 10), distance_km: Math.round(rng.range(1, 34) * 10) / 10, status: "market", listed: ctx.date, look: rng.int(0, 5) });
   }
-  for (const [name, cls, base, upkeep] of rng.sample(CARS, 7)) {
+  // Ferienhäuser im Ausland: Wer dort eins besitzt, braucht auf Reisen keine Unterkunft.
+  const from = originOf(ctx);
+  for (const d of rng.sample(DESTS.filter((x) => x.home), 7)) {
+    const [kind, name, lo, hi, feats] = rng.pick(ABROAD[d.kind]), size = rng.int(lo, hi), price = nice(size * 4300 * d.home! * rng.range(0.8, 1.3));
+    ctx.add("property", { name: `${name} auf ${d.name}`.replace(/ auf (Lissabon|Dubai|Miami|Tirol)/, " in $1"), kind, location: `${d.name}, ${d.land}`, dest: d.id, price, rent: round(price * 0.004, 50), size, features: rng.sample(feats, 3), upkeep: round(price * 0.0008 + size * 2.5, 10), distance_km: distance(from, d), status: "market", listed: ctx.date, look: rng.int(0, 5) });
+  }
+  ctx.setFlag("web_market", m);
+  for (const [name, cls, base, upkeep] of [...rng.sample(CARS.filter((c) => c[2] < 100_000), 13), ...rng.sample(CARS.filter((c) => c[2] >= 100_000), 6)]) {
     const km = rng.chance(0.4) ? rng.int(5, 60) : rng.int(8_000, 95_000), condition = km < 100 ? 100 : rng.int(68, 96);
     const price = km < 100 ? base : nice(base * clamp(0.9 - km / 230_000, 0.3, 0.9));
     ctx.add("vehicle", { name, class: cls, price, rent: round(base * 0.0165, 10), upkeep: round(upkeep * rng.range(0.9, 1.2), 5), condition, mileage: km, value: vehicleValue(price, km, condition), status: "market", listed: ctx.date, color: rng.pick(COLORS) });
@@ -157,6 +178,7 @@ export function buyAsset(ctx: Ctx, table: "property" | "vehicle" | "business", i
   const ref = { type: table, id };
   if (mode === "rent") {
     if (table === "business") throw new UserError("Beteiligungen können nur gekauft werden.");
+    if (a.dest) throw new UserError("Ferienhäuser gibt es nur zu kaufen.");
     if (table === "property") for (const r of ctx.all("SELECT id FROM property WHERE career_id=? AND residence=1")) ctx.save("property", r.id, { residence: 0 });
     needCash(ctx, a.rent);
     ctx.save(table, id, { status: "rented", acquired: ctx.date, ...(table === "property" ? { residence: 1 } : {}) });
@@ -168,7 +190,7 @@ export function buyAsset(ctx: Ctx, table: "property" | "vehicle" | "business", i
     book(ctx, { amount: -a.price, category, text: `Kauf ${a.name}`, key: `buy:${id}`, ref });
     if (extra) book(ctx, { amount: -extra, category, text: `Kaufnebenkosten ${a.name}`, key: `buycost:${id}`, ref });
     ctx.save(table, id, { status: "owned", acquired: ctx.date, ...(table === "business" ? {} : { paid: a.price }) });
-    if (table === "property" && !ctx.one("SELECT id FROM property WHERE career_id=? AND residence=1 AND status IN ('owned','rented')")) ctx.save("property", id, { residence: 1 });
+    if (table === "property" && !a.dest && !ctx.one("SELECT id FROM property WHERE career_id=? AND residence=1 AND status IN ('owned','rented')")) ctx.save("property", id, { residence: 1 });
     ctx.decide("Lifestyle", a.name, "Gekauft", money(-a.price - extra), ref);
     if (a.price >= 1_000_000) ctx.chronicle("life", `${a.name} gekauft`, `Kaufpreis ${money(a.price)}.`, { info: "simulated" });
   }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn, ChevronsRight, ClipboardList, Flag, Handshake, Landmark, LayoutDashboard, Menu, Mic, Newspaper, RefreshCw, Save, Settings, Smartphone, Sparkles, Swords, Trophy, Users, UsersRound, Wallet, X, ArrowLeftRight } from "lucide-react";
+import { Bot, Building2, CalendarDays, CarFront, ChartNoAxesColumn, ChevronsRight, ClipboardList, Flag, Globe, Handshake, Landmark, LayoutDashboard, Menu, Mic, Newspaper, RefreshCw, Save, Settings, Smartphone, Sparkles, Swords, Trophy, Users, UsersRound, Wallet, X, ArrowLeftRight } from "lucide-react";
 import { addDays, fmtDate, fmtLong } from "../shared/dates.ts";
 import { GameProvider, nav, ToastHost, useGame, useRoute, type Any } from "./api.tsx";
 import { accentOf, Btn, Crest, cx, Loading, Modal } from "./ui.tsx";
@@ -10,7 +10,7 @@ import { Wizard } from "./pages/wizard.tsx";
 const page = (f: () => Promise<Any>, k: string) => lazy(() => f().then((m) => ({ default: m[k] })));
 const PAGES: Record<string, ReturnType<typeof page>> = {
   dashboard: page(() => import("./pages/dashboard.tsx"), "Dashboard"), matchday: page(() => import("./pages/matchday.tsx"), "Matchday"), statistik: page(() => import("./pages/statistics.tsx"), "Statistics"), transfers: page(() => import("./pages/transfers.tsx"), "Transfers"),
-  story: page(() => import("./pages/story.tsx"), "Story"), news: page(() => import("./pages/media.tsx"), "News"), interviews: page(() => import("./pages/media.tsx"), "Interviews"), smartphone: page(() => import("./pages/phone.tsx"), "Phone"), finanzen: page(() => import("./pages/finance.tsx"), "Finance"), lifestyle: page(() => import("./pages/lifestyle.tsx"), "Lifestyle"), sponsoren: page(() => import("./pages/sponsors.tsx"), "Sponsors"),
+  story: page(() => import("./pages/story.tsx"), "Story"), news: page(() => import("./pages/media.tsx"), "News"), interviews: page(() => import("./pages/media.tsx"), "Interviews"), internet: page(() => import("./pages/internet.tsx"), "Internet"), smartphone: page(() => import("./pages/phone.tsx"), "Phone"), finanzen: page(() => import("./pages/finance.tsx"), "Finance"), lifestyle: page(() => import("./pages/lifestyle.tsx"), "Lifestyle"), sponsoren: page(() => import("./pages/sponsors.tsx"), "Sponsors"),
   beziehungen: page(() => import("./pages/relations.tsx"), "Relations"), nationalmannschaft: page(() => import("./pages/national.tsx"), "National"), kader: page(() => import("./pages/squad.tsx"), "Squad"), taktik: page(() => import("./pages/tactics.tsx"), "Tactics"), vorstand: page(() => import("./pages/club.tsx"), "Board"), verein: page(() => import("./pages/club.tsx"), "Club"),
   chronik: page(() => import("./pages/legacy.tsx"), "Legacy"), saison: page(() => import("./pages/season.tsx"), "Season"), sync: page(() => import("./pages/sync.tsx"), "Sync"), ki: page(() => import("./pages/ai.tsx"), "Ai"), spielstaende: page(() => import("./pages/saves.tsx"), "Saves"), einstellungen: page(() => import("./pages/settings.tsx"), "SettingsPage"),
 };
@@ -18,7 +18,7 @@ type Item = [id: string, label: string, icon: typeof Bot, count?: string, only?:
 const NAV: [string, Item[]][] = [
   ["Sport", [["dashboard", "Cockpit", LayoutDashboard], ["matchday", "Matchday Center", Swords], ["statistik", "Statistik", ChartNoAxesColumn], ["kader", "Kader", UsersRound, undefined, "coach"], ["taktik", "Taktik", ClipboardList, undefined, "coach"], ["nationalmannschaft", "Nationalmannschaft", Flag, undefined, "player"], ["transfers", "Transferzentrum", ArrowLeftRight, "offers"]]],
   ["Verein", [["vorstand", "Vorstand", Landmark, undefined, "coach"], ["verein", "Vereinsentwicklung", Building2, undefined, "coach"]]],
-  ["Leben", [["story", "Story", Sparkles, "story"], ["smartphone", "Smartphone", Smartphone, "messages"], ["news", "News", Newspaper, "news"], ["interviews", "Interviews", Mic, "interviews"], ["beziehungen", "Beziehungen", Users]]],
+  ["Leben", [["story", "Story", Sparkles, "story"], ["smartphone", "Smartphone", Smartphone, "messages"], ["internet", "Internet", Globe], ["news", "News", Newspaper, "news"], ["interviews", "Interviews", Mic, "interviews"], ["beziehungen", "Beziehungen", Users]]],
   ["Geld", [["finanzen", "Finanzen", Wallet], ["sponsoren", "Sponsoren", Handshake, "sponsors"], ["lifestyle", "Immobilien & Autos", CarFront]]],
   ["Vermächtnis", [["saison", "Saison", CalendarDays], ["chronik", "Chronik & Ruhmeshalle", Trophy]]],
   ["System", [["sync", "EA-FC-Abgleich", RefreshCw], ["ki", "KI & Berater", Bot], ["spielstaende", "Spielstände", Save], ["einstellungen", "Einstellungen", Settings]]],
@@ -53,7 +53,7 @@ function Clock() {
     </div>
   );
 }
-const KIND: Record<string, string> = { transfer: "Transfers", story: "Story", interview: "Medien", sponsor: "Sponsoren", national: "Nationalteam", health: "Fitness", contract: "Vertrag", finance: "Finanzen", board: "Vorstand", squad: "Kader", club: "Verein", season: "Saison", birthday: "Privates", market: "Marktplatz", chronicle: "Chronik" };
+const KIND: Record<string, string> = { transfer: "Transfers", story: "Story", interview: "Medien", sponsor: "Sponsoren", national: "Nationalteam", health: "Fitness", contract: "Vertrag", finance: "Finanzen", board: "Vorstand", squad: "Kader", club: "Verein", season: "Saison", birthday: "Privates", travel: "Unterwegs", market: "Marktplatz", chronicle: "Chronik" };
 function Frame() {
   const g = useGame(), r = useRoute(), [open, setOpen] = useState(false), P = PAGES[r.page] ?? PAGES.dashboard!, s = g.shell;
   useEffect(() => { document.title = `${s.person.name} · Career Universe`; }, [s.person.name]);

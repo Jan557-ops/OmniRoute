@@ -16,7 +16,7 @@ export function seasonReview(ctx: Ctx, s: Row): Row {
   const comps = [...groupBy(ms as any[], (m) => m.comp)].map(([name, l]) => ({ name, ...aggregate(l, mode) }));
   const aw = ctx.all("SELECT * FROM award WHERE career_id=? AND season_id=? ORDER BY date", s.id);
   const metric = (n: string) => { const r = ctx.all("SELECT value FROM metric WHERE career_id=? AND name=? AND date>=? AND date<=? ORDER BY date", n, s.start_date, s.end_date); return r.length ? { from: r[0]!.value, to: r.at(-1)!.value } : null; };
-  const earned = ctx.one("SELECT COALESCE(SUM(amount),0) s FROM txn WHERE career_id=? AND account='personal' AND amount>0 AND category NOT IN ('start','property','vehicle','business_buy','storno') AND reversed=0 AND date BETWEEN ? AND ?", s.start_date, s.end_date)!.s;
+  const earned = ctx.one("SELECT COALESCE(SUM(amount),0) s FROM txn WHERE career_id=? AND account='personal' AND amount>0 AND category NOT IN ('start','property','vehicle','business_buy','storno','travel') AND reversed=0 AND date BETWEEN ? AND ?", s.start_date, s.end_date)!.s;
   const best = ms.length && !(ctx.isPlayer && ms.every((m) => m.minutes == null)) ? (ctx.isPlayer ? [...ms].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0] : [...ms].sort((a, b) => b.gf - b.ga - (a.gf - a.ga))[0]) : null;
   const events = ctx.all("SELECT title, choice, outcome FROM event_instance WHERE career_id=? AND status='done' AND date BETWEEN ? AND ? ORDER BY date", s.start_date, s.end_date);
   const club = s.club_id ? ctx.one("SELECT name FROM club WHERE career_id=? AND id=?", s.club_id)?.name : null, me = ctx.self().name;

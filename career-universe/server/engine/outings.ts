@@ -2,6 +2,7 @@ import { z } from "zod";
 import { addDays, ageAt, diffDays, fmtDate, isIsoDate, weekday } from "../../shared/dates.ts";
 import { OUTINGS, type Outing, type PlanKind } from "../data/outings.ts";
 import { AFTER_OUTING, SILENCE, SMALLTALK, type Moment } from "../data/smalltalk.ts";
+import { destOf } from "../data/web.ts";
 import type { Row } from "../db/store.ts";
 import { deliver } from "./chat.ts";
 import { type Ctx, UserError } from "./context.ts";
@@ -33,7 +34,7 @@ export function planIn(text: string): PlanKind | null { return NOT.test(text) ||
 export const inMood = (r?: Row) => (r?.sympathy ?? 50) >= 25;
 
 const taste = (ctx: Ctx, p: Row, o: Outing) => { const l = ctx.rng("taste", p.id).sample(OUTINGS.filter((x) => x.price < 700), 9).map((x) => x.id), i = l.indexOf(o.id); return i < 0 ? 0 : i < 6 ? 1 : -1; };
-const near = (p: Row) => { const v = voiceOf(p); return v === "partner" || v === "parent" ? v : v === "agent" ? "work" : "near"; };
+export const near = (p: Row): "partner" | "parent" | "near" | "work" => { const v = voiceOf(p); return v === "partner" || v === "parent" ? v : v === "agent" ? "work" : "near"; };
 const YES: Record<string, Record<"love" | "ok" | "meh" | "free", string[]>> = {
   partner: { love: ["JA. Endlich", "Du kennst mich zu gut", "Genau das wollt ich hören"], ok: ["Ok, bin dabei", "Gut. Ich zieh mir nur noch was anderes an", "Deal. Aber pünktlich, ja?", "Passt. Ich freu mich schon"], meh: ["Hm. Na gut, weil du's bist", "Ok, aber nächstes Mal such ich aus"], free: ["Klingt gemütlich", "Genau mein Tempo heute"] },
   parent: { love: ["Ach, wie schön! Das hatten wir ewig nicht."], ok: ["Sehr gerne. Ich ziehe die gute Jacke an.", "Da sage ich nicht nein."], meh: ["Wenn du meinst. Hauptsache, wir sehen uns."], free: ["Das reicht mir völlig.", "Schön. Ich bringe Kuchen mit."] },
@@ -47,6 +48,8 @@ export const sayWhere = (ctx: Ctx, p: Row) => fresh(ctx, p, WHERE[near(p)]!, ctx
 
 /* ───────── Verabreden, hingehen, absagen ───────── */
 const free = (ctx: Ctx, date: string, days: number) => ctx.one("SELECT date, opponent FROM match WHERE career_id=? AND status='planned' AND date>=? AND date<? ORDER BY date LIMIT 1", date, addDays(date, days));
+/** Reise, die an diesem Tag läuft oder gebucht ist. */
+export const awayOn = (ctx: Ctx, date: string) => ctx.one("SELECT * FROM trip WHERE career_id=? AND status IN ('booked','away') AND start_date<=? AND end_date>=? LIMIT 1", date, date);
 export const whenText = (ctx: Ctx, date: string) => { const n = diffDays(ctx.date, date); return n === 0 ? "heute" : n === 1 ? "morgen" : `am ${fmtDate(date).slice(0, 6)}`; };
 export const outingSchema = z.object({ person_id: z.string().min(3).max(60), outing: z.string().max(30), date: z.string().refine(isIsoDate, "Ungültiges Datum"), ai_reply: z.string().max(2000).optional() });
 /** Prüft eine Auswahl, ohne etwas zu verändern. */
@@ -55,6 +58,7 @@ export function checkOuting(ctx: Ctx, personId: string, outingId: string, date: 
   if (!p.active) throw new UserError("Dieser Kontakt ist nicht mehr Teil deines Umfelds."); if (!o) throw new UserError("Das passt gerade nicht."); if (!inMood(p)) throw new UserError(`${p.name} hat im Moment keine Lust, was mit dir zu machen.`);
   if (date < ctx.date || diffDays(ctx.date, date) > AHEAD) throw new UserError(`Verabreden geht ab heute und höchstens ${AHEAD} Tage im Voraus.`);
   if (ctx.one("SELECT id FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND date=? AND status IN ('planned','done')", p.id, date)) throw new UserError(`Für den Tag seid ihr schon verabredet.`);
+  const t = awayOn(ctx, date); if (t) throw new UserError(`Da bist du in ${destOf(t.dest)?.name}.`);
   const m = (o.days ?? 1) > 1 ? free(ctx, date, o.days!) : undefined; if (m) throw new UserError(`Das geht nicht, am ${fmtDate(m.date)} spielst du gegen ${m.opponent}.`);
   if (o.price > ctx.balance()) throw new UserError(`Dafür reicht dein Konto nicht. Es kostet ${money(o.price)}.`);
   return { p, o };
@@ -89,7 +93,9 @@ const RATE: Record<string, number> = { partner: 0.85, parent: 0.17, sibling: 0.2
 /** Je enger, desto öfter. Wer keine Antwort bekommt, hört nach ein paar Nachrichten auf und fragt erst viel später noch einmal nach. */
 export function dailyNear(ctx: Ctx) {
   const next = ctx.one("SELECT opponent, venue FROM match WHERE career_id=? AND status='planned' AND date=? LIMIT 1", addDays(ctx.date, 1)), m: Moment = { month: Number(ctx.date.slice(5, 7)), weekday: weekday(ctx.date), match: !!next, away: next?.venue === "A" };
+  const trip = awayOn(ctx, ctx.date);
   for (const p of ctx.people("family", "friend", "teammate")) {
+    if (trip?.people.includes(p.id)) continue; // Wer neben dir sitzt, schreibt dir nicht.
     const v = voiceOf(p), pool = SMALLTALK[v as keyof typeof SMALLTALK]; if (!pool) continue;
     const rng = ctx.rng("near", p.id, ctx.date), roll = rng.next(), went = ctx.one("SELECT id FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND status='done' AND date=?", p.id, addDays(ctx.date, -1));
     if (went ? roll > 0.6 : roll > RATE[v]! * (0.4 + (p.sympathy ?? 50) / 100)) continue;
@@ -107,5 +113,7 @@ export function dailyNear(ctx: Ctx) {
 export function together(ctx: Ctx, p: Row): string {
   const l = ctx.all("SELECT date, plan, status FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND status IN ('planned','done') ORDER BY date DESC LIMIT 4", p.id), name = (a: Row) => OUTINGS.find((o) => o.id === a.plan)?.name ?? "";
   const plan = l.filter((a) => a.status === "planned").map((a) => `${name(a)} ${whenText(ctx, a.date)}`), done = l.filter((a) => a.status === "done").slice(0, 2).map((a) => `${name(a)} (${fmtDate(a.date)})`);
+  const trips = ctx.all("SELECT dest, start_date, end_date, status, people_json FROM trip WHERE career_id=? AND status IN ('booked','away','done') ORDER BY start_date DESC LIMIT 6").filter((t) => t.people.includes(p.id) || t.status === "away");
+  for (const t of trips.slice(0, 3)) { const text = `${t.people.includes(p.id) ? "gemeinsame Reise nach" : "ich bin gerade ohne dich in"} ${destOf(t.dest)?.name} (${fmtDate(t.start_date)} bis ${fmtDate(t.end_date)})`; (t.status === "done" ? done : plan).push(text); }
   return `${plan.length ? `Fest verabredet: ${plan.join(", ")}. ` : ""}${done.length ? `Zuletzt zusammen gemacht: ${done.join(", ")}.` : ""}`.trim();
 }

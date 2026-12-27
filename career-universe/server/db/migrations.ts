@@ -164,4 +164,15 @@ ALTER TABLE message ADD COLUMN plan TEXT;
 ALTER TABLE appointment ADD COLUMN plan TEXT;
 `,
   },
+  {
+    version: 9,
+    name: "internet",
+    sql: `
+CREATE TABLE trip(${own}, dest TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL, site TEXT NOT NULL, cabin TEXT NOT NULL, extras_json TEXT NOT NULL DEFAULT '[]', people_json TEXT NOT NULL DEFAULT '[]', price INTEGER NOT NULL, dep TEXT NOT NULL, home TEXT NOT NULL, stay_json TEXT, ride_json TEXT, late INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'booked', booked TEXT NOT NULL);
+CREATE TABLE purchase(${own}, item TEXT NOT NULL, site TEXT NOT NULL, price INTEGER NOT NULL, person_id ${ref("person")}, date TEXT NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ordered');
+ALTER TABLE property ADD COLUMN dest TEXT;
+ALTER TABLE property ADD COLUMN haggle_json TEXT;
+ALTER TABLE vehicle ADD COLUMN haggle_json TEXT;
+`,
+  },
 ];
