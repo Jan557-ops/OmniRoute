@@ -1,4 +1,5 @@
-import { FAMOUS } from "./cast.ts";
+import { CREATORS, FORMER } from "./cast.ts";
+import { STAR_UNDER } from "./stars.ts";
 /** Kommentare, die nur zu genau einem Beitrag passen. Je Account eine Zeile pro Beitrag, in derselben Reihenfolge wie dort. */
 const UNDER: Record<string, string> = {
   keetz23: `Die Lampe hat angefangen|Bei mir ist es der Türrahmen, 1,68 😂 >> wie
@@ -300,6 +301,8 @@ Mittwoch auch, rate ich mal|Gegen Sechsjährige grätscht man nicht. Ich weiß d
 Mahlzeit|Glanzkarte? Dann war’s teuer`,
 };
 const by = new Map<string, string[]>();
-for (const f of FAMOUS) { const l = (UNDER[f.h] ?? "").split("\n"); f.posts.forEach((p, i) => by.set(p, l[i] ? l[i]!.trim().split("|") : [])); }
+const LISTED = [...FORMER, ...CREATORS];
+for (const f of LISTED) { const l = (UNDER[f.h] ?? "").split("\n"); f.posts.forEach((p, i) => by.set(p, l[i] ? l[i]!.trim().split("|") : [])); }
+for (const [t, l] of STAR_UNDER) by.set(t, l);
 export const under = (post: string): string[] => by.get(post) ?? [];
-export const missing = () => FAMOUS.flatMap((f) => { const n = (UNDER[f.h] ?? "").split("\n").length; return n === f.posts.length ? [] : [`${f.h}: ${f.posts.length} Beiträge, ${n} Zeilen`]; });
+export const missing = () => LISTED.flatMap((f) => { const n = (UNDER[f.h] ?? "").split("\n").length; return n === f.posts.length ? [] : [`${f.h}: ${f.posts.length} Beiträge, ${n} Zeilen`]; });

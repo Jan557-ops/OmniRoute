@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { dumpCareer, importDump, rewindTo } from "../server/db/history.ts";
 import { addDays } from "../shared/dates.ts";
-import { FAMOUS, famousBy } from "../server/data/cast.ts";
+import { FAMOUS, famousBy, FORMER } from "../server/data/cast.ts";
+import { STAR_UNDER, STARS } from "../server/data/stars.ts";
 import { FOLK, folkBy } from "../server/data/comments.ts";
 import { missing, under } from "../server/data/under.ts";
 import { coachInput, setup } from "./helpers.ts";
@@ -61,9 +62,23 @@ describe("Internationale Beiträge", () => {
 
 describe("Kommentare, Stars und Creator", () => {
   const all = (p: any): any[] => (p.thread ?? []).flatMap((c: any) => [c, ...(c.r ?? [])]);
-  it("die Besetzung ist erfunden, eindeutig und zu jedem Beitrag gibt es passende Kommentare", () => {
+  it("die Besetzung ist eindeutig und zu jedem Beitrag gibt es passende Kommentare", () => {
     expect(new Set([...FAMOUS, ...FOLK].map((f) => f.h)).size).toBe(FAMOUS.length + FOLK.length); expect(missing()).toEqual([]);
-    const t = FAMOUS.flatMap((f) => f.posts); expect(new Set(t).size).toBe(t.length); for (const x of t) expect(under(x).length, x).toBeGreaterThan(0);
+    const t = [...FAMOUS.filter((f) => f.kind === "creator").flatMap((f) => f.posts), ...STAR_UNDER.keys()]; expect(new Set(t).size).toBe(t.length); for (const x of t) expect(under(x).length, x).toBeGreaterThan(0);
+  });
+  it("Stars sind echte Fußballer mit erfundenen Kontonamen und genug eigenen Beiträgen", () => {
+    expect(STARS.length).toBeGreaterThan(200); for (const s of STARS) { expect(s.h).toMatch(/^[a-z0-9]+\.cu$/); expect(s.posts.length, s.n).toBeGreaterThan(2); expect(s.what).not.toContain("undefined"); for (const t of s.posts) expect(t).not.toMatch(/::|\|/); }
+    // Über andere echte Leute, Vereine oder Ergebnisse behaupten sie nichts.
+    const names = STARS.map((s) => s.n.split(" ").at(-1)!).filter((n) => n.length > 4); for (const t of STAR_UNDER.keys()) { expect(names.filter((n) => t.includes(n)), t).toEqual([]); expect(t).not.toMatch(/\d+\s?:\s?\d+/); }
+  });
+  it("in alten Spielständen machen erfundene Sportler Platz, Gelikes bleibt", () => {
+    const w = setup(); w.run("time.week"); const l = posts(w, "kind='star' AND parent_id IS NULL"), [a, b] = [FORMER[0]!, FORMER[1]!]; expect(l.length).toBeGreaterThan(3); expect(l.every((p) => p.handle.endsWith(".cu"))).toBe(true);
+    const put = (p: any, f: any, liked: number) => w.store.run("UPDATE social_post SET handle=?, author=?, text=?, liked=? WHERE id=?", f.h, f.n, f.posts[0], liked, p.id); put(l[0], a, 0); put(l[1], b, 1);
+    const c = posts(w, "kind='creator' AND thread_json IS NOT NULL")[0]!; w.store.run("UPDATE social_post SET thread_json=? WHERE id=?", JSON.stringify([{ h: a.h, t: "alt", l: 3 }, ...c.thread]), c.id); w.store.run("DELETE FROM story_flag WHERE career_id=? AND name='stars_v1'", w.id); w.run("time.day");
+    expect(posts(w, `handle='${a.h}'`)).toHaveLength(0); expect(posts(w, `handle='${b.h}'`)).toHaveLength(1); expect(posts(w, `id='${c.id}'`)[0]!.thread.map((x: any) => x.h)).not.toContain(a.h); w.store.close();
+  });
+  it("Mitspieler aus deiner Mannschaft kommentieren als Mitspieler", () => {
+    const w = setup(), s = STARS.find((x) => x.lang === "es")!; w.run("team.add", { rows: [{ name: s.n }] }); let hit = 0; for (let i = 0; i < 25; i++) { w.run("social.post", { text: `Weiter geht’s, Teil ${i}` }); w.run("time.day"); } for (const p of posts(w, "own_post=1 AND parent_id IS NULL")) hit += all(p).filter((c) => c.h === s.h).length; expect(hit).toBeGreaterThan(1); w.store.close();
   });
   it("unter Beiträgen ist viel los: jede Person einmal, nichts doppelt, keine offenen Platzhalter", () => {
     const w = setup(); for (let i = 0; i < 5; i++) { w.run("match.save", match({ date: addDays("2026-08-22", i * 7), goals: i % 4, gf: i % 4 + (i % 2), ga: i % 3, venue: i % 2 ? "A" : "H" })); w.run("social.post", { text: `Weiter geht’s, Teil ${i}`, ...(i % 2 ? { pictures: [pic(i)] } : {}) }); w.run("time.to", { date: addDays("2026-08-22", i * 7 + 6) }); }
