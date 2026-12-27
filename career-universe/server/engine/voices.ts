@@ -30,12 +30,12 @@ export function fresh<T extends string | [string, string]>(ctx: Ctx, from: Row |
 type Mood = "three" | "goal" | "win" | "draw" | "bad" | "bench";
 const AFTER: Record<"partner" | "parent" | "sibling" | "friend" | "family", Record<Mood, string[]>> = {
   partner: {
-    three: ["drei?? du spinnst doch 😂", "Ok, heute darfst du angeben. Aber nur heute.", "Den Ball bringst du aber mit, oder?", "Ich hab beim dritten so geschrien, ich hab jetzt keine Stimme mehr", "Und wer räumt trotzdem die Küche auf? Genau 😄", "Mein Handy hört nicht auf zu vibrieren wegen dir"],
-    goal: ["Hab beim Tor fast mein Glas umgeworfen", "Na, Torjäger. Schon was gegessen?", "Gesehen 😏", "Der Jubel war neu, oder?", "Ich tu so als wär ich ganz entspannt gewesen. War ich nicht", "Schönes Ding. Meld dich, wenn du raus bist"],
-    win: ["Gewonnen, sehr gut. Dann hast du ja gute Laune heute", "Das war spannender als nötig 😅", "Ich hab nur die zweite Hälfte geschafft, erzähl mir später den Rest", "Schreib mir, wenn du unter der Dusche raus bist"],
-    draw: ["Unentschieden also. Freust du dich oder nicht?", "Hm. Ist das jetzt gut oder schlecht 😅"],
-    bad: ["Ach Mann. ❤️", "Kein Wort über Fußball heute, versprochen", "Blöder Tag. Ich lass dich erstmal, meld dich wenn du magst", "Ich hab Schokolade. Nur so als Info", "Musst nichts sagen. Bin da"],
-    bench: ["Gar nicht gespielt? Alles ok bei dir?", "Bist du sauer oder ist das ok für dich?", "Ich hab die ganze Zeit auf die Bank geschaut 😅"],
+    three: ["drei?? du spinnst doch 😂", "Ok, heute darfst du angeben. Aber nur heute.", "Den Ball bringst du aber mit, oder?", "Ich hab beim dritten so geschrien, ich hab jetzt keine Stimme mehr", "Und wer räumt trotzdem die Küche auf? Genau 😄", "Mein Handy hört nicht auf zu vibrieren wegen dir", "Muss ich jetzt anfangen, dich zu siezen?", "Kannst du auch mal einen Gang runterschalten, mein Puls macht das nicht mit"],
+    goal: ["Hab beim Tor fast mein Glas umgeworfen", "Na, Torjäger. Schon was gegessen?", "Gesehen 😏", "Der Jubel war neu, oder?", "Ich tu so als wär ich ganz entspannt gewesen. War ich nicht", "Schönes Ding. Meld dich, wenn du raus bist", "Ich hab genau in dem Moment die Pizza aus dem Ofen geholt. Wiederholung gesehen", "Hast du zu mir geschaut oder bild ich mir das ein", "Der Nachbar hat durch die Wand gejubelt", "Popcorn überall. Deine Schuld"],
+    win: ["Gewonnen, sehr gut. Dann hast du ja gute Laune heute", "Das war spannender als nötig 😅", "Ich hab nur die zweite Hälfte geschafft, erzähl mir später den Rest", "Schreib mir, wenn du unter der Dusche raus bist", "Fertig? Dann komm heim, hier ist es warm", "Sehr gut. Bringst du was zu trinken mit?", "Ich hab die letzten zehn Minuten hinter dem Kissen geschaut"],
+    draw: ["Unentschieden also. Freust du dich oder nicht?", "Hm. Ist das jetzt gut oder schlecht 😅", "Weder feiern noch trösten. Und was mach ich jetzt mit dir", "Komm einfach heim"],
+    bad: ["Ach Mann. ❤️", "Kein Wort über Fußball heute, versprochen", "Blöder Tag. Ich lass dich erstmal, meld dich wenn du magst", "Ich hab Schokolade. Nur so als Info", "Musst nichts sagen. Bin da", "Die Wanne läuft schon mal voll", "Fahr vorsichtig. Alles andere ist heute egal", "Ich bestell dir was. Du entscheidest gar nichts mehr heute"],
+    bench: ["Gar nicht gespielt? Alles ok bei dir?", "Bist du sauer oder ist das ok für dich?", "Ich hab die ganze Zeit auf die Bank geschaut 😅", "Wenigstens bist du nicht verschwitzt", "Hey. Alles gut bei dir?"],
   },
   parent: {
     three: ["Drei Tore! Ich musste mich erstmal hinsetzen.", "Die Nachbarin hat schon geklingelt und gratuliert.", "Ich hab es extra aufgenommen. Das schauen wir an Weihnachten.", "Mein Kind. Drei Tore. Ich fass es nicht."],
@@ -115,7 +115,7 @@ const g = (v: Voice) => (isPrivate(v) || v === "mate" ? "near" : v === "formal" 
 export const THANKS: Record<string, string[]> = {
   partner: ["Wofür denn ❤️", "Dafür musst du dich nicht bedanken", "Kannst du dich mit Frühstück revanchieren"], parent: ["Dafür bin ich doch da.", "Ach, Quatsch. Gerne."], near: ["Kein Ding", "Jederzeit", "Passt schon 😄", "Wirst du jetzt sentimental?"], coach: ["Bedank dich auf dem Platz.", "Schon gut.", "Ist mein Job."], work: ["Gern.", "Kein Problem.", "Dafür nicht."], formal: ["Sehr gerne.", "Das freut mich zu hören."],
 };
-export const MEET: Record<string, string[]> = { partner: ["Endlich. Ich such was aus, du bringst Hunger mit", "Ja bitte. Aber ohne Handy", "Wenn du nicht wieder um neun einschläfst, gern 😄"], parent: ["Oh ja! Dann koch ich was.", "Sehr gerne. Sag nicht wieder ab, ja?"], near: ["Bin dabei", "Endlich, ich dachte schon du fragst nie", "Ja safe. Donnerstag?", "Klar. Du zahlst 😂"] };
+export const MEET: Record<string, string[]> = { partner: ["Endlich. Was machen wir?", "Ja bitte. Aber ohne Handy", "Wenn du nicht wieder um neun einschläfst, gern 😄"], parent: ["Oh ja! Such du was aus.", "Sehr gerne. Sag nicht wieder ab, ja?"], near: ["Bin dabei", "Endlich, ich dachte schon du fragst nie", "Ja safe. Was genau?", "Klar. Du zahlst 😂"] };
 export const ADVICE: Record<"new" | "hot" | "cold" | "mid", { near: string[]; work: string[] }> = {
   new: { near: ["Spiel doch erstmal. Dann reden wir", "Mach dir nicht jetzt schon einen Kopf"], work: ["Erst mal ankommen. Alles andere später."] },
   hot: { near: ["Läuft doch gerade. Mach einfach nichts anders", "Nicht drüber nachdenken, sonst ist es weg 😅"], work: ["Bleib bei dem, was du gerade machst.", "Nichts ändern. Früh ins Bett, das war's."] },

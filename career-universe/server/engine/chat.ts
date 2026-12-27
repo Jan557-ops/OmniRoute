@@ -5,6 +5,8 @@ import { fill } from "./fmt.ts";
 import { analyzeTone } from "./media.ts";
 import { formOf } from "./market.ts";
 import { applyEffects } from "./effects.ts";
+import { inMood, outingsFor, planIn, sayNo, sayWhere } from "./outings.ts";
+import type { PlanKind } from "../data/outings.ts";
 import { ADVICE, AGAIN, COACH, DUNNO, fresh, group, HEART, isPrivate, MATE, MEET, pickFor, privateAfterMatch, REPLIES, THANKS, voiceOf } from "./voices.ts";
 
 export interface Option { id: string; label: string; effects?: string[]; reply?: string; memory?: [string, number] }
@@ -31,9 +33,9 @@ export function matchMessages(ctx: Ctx, m: Row) {
       const t = rng.pick(mates), x = fresh(ctx, t, MATE.a, rng), y = fresh(ctx, t, MATE.b, rng);
       deliver(ctx, t, fresh(ctx, t, m.assists ? MATE.assist : m.goals ? MATE.goal : MATE.none, rng), { src, options: [{ id: "a", label: x[0], effects: ["sympathy.p+3", "trust.p+1"], reply: x[1] }, { id: "b", label: y[0], effects: ["sympathy.p+2"], reply: y[1] }] });
     }
-    if (rng.chance(m.goals >= 2 || m.derby ? 0.5 : 0.06)) {
-      const fam = ctx.people("family", "friend");
-      if (fam.length) { const p = rng.pick(fam), x = privateAfterMatch(ctx, p, m, rng); deliver(ctx, p, x.text, { src, options: x.options }); }
+    const big = m.goals >= 2 || m.derby, fam = ctx.people("family", "friend"), love = fam.filter((p) => voiceOf(p) === "partner"), rest = fam.filter((p) => voiceOf(p) !== "partner");
+    for (const p of [...(rng.chance(big ? 0.75 : 0.4) ? love : []), ...(rest.length && rng.chance(big ? 0.5 : 0.12) ? [rng.pick(rest)] : [])]) {
+      const x = privateAfterMatch(ctx, p, m, rng); deliver(ctx, p, x.text, { src, options: x.options });
     }
   } else {
     const bad = m.ga - m.gf >= 3, great = m.gf - m.ga >= 3;
@@ -107,10 +109,10 @@ export function startTopic(ctx: Ctx, personId: string, topicId: string): string 
   applyEffects(ctx, branch.effects, { cast: { p: p.id }, reason: `Gespräch mit ${p.name}: „${t.label}“` });
   if (t.memory && !repeated) ctx.remember(p.id, ...t.memory);
   if (!repeated) ctx.decide("Gespräch", t.label, p.name, branch.reply, { type: "person", id: p.id });
-  ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text: branch.reply, is_read: 1 });
+  ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text: branch.reply, is_read: 1, plan: t.id === "meet" && !repeated ? "ausgehen" : null });
   return branch.reply;
 }
-export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: string): string {
+export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: string, aiPlan?: PlanKind): string {
   const p = ctx.get("person", personId, "Person"), r = ctx.relation(personId);
   ctx.add("message", { channel: "chat", person_id: p.id, direction: "out", date: ctx.date, text, is_read: 1 });
   const tone = analyzeTone(text), effects = FREE[tone]!, v = voiceOf(p);
@@ -119,9 +121,12 @@ export function freeText(ctx: Ctx, personId: string, text: string, aiReply?: str
   if (tone === "critical") ctx.remember(p.id, "hat mir in einer Nachricht deutliche Kritik geschrieben", -1);
   const tier = (r?.trust ?? 50) > 68 ? 2 : (r?.trust ?? 50) > 38 ? 1 : 0;
   const question = /\?\s*$/.test(text.trim());
-  const reply = aiReply ?? (question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
+  // Vorschlag wie „lass was essen gehen“: Unter dem Chat erscheint die Auswahl. Gebucht wird erst, was du dort bestätigst.
+  const kind = planIn(text) ?? aiPlan, plan = kind && outingsFor({ ...p, id: p.id }, ctx.date).some((o) => o.kind === kind) ? kind : null, yes = plan && inMood(r);
+  const reply = aiReply ?? (plan ? (yes ? sayWhere(ctx, p) : sayNo(ctx, p)) : question && tone === "neutral" ? questionReply(ctx, { ...p, ...r, id: p.id }, text) : HEART.test(text) && isPrivate(v) ? "❤️" : say(ctx, p, REPLIES[tone]![group(v)][tier]!, tone) + (tone === "neutral" ? "" : recall(ctx, p)));
   // Mehrere kurze Nachrichten kommen einzeln an, wie im echten Chat.
-  for (const t of aiReply ? reply.split("\n").map((x) => x.trim()).filter(Boolean) : [reply]) ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text: t, is_read: 1, ai: aiReply ? 1 : 0 });
+  const lines = aiReply ? reply.split("\n").map((x) => x.trim()).filter(Boolean) : [reply];
+  for (const [i, t] of lines.entries()) ctx.add("message", { channel: "chat", person_id: p.id, direction: "in", date: ctx.date, text: t, is_read: 1, ai: aiReply ? 1 : 0, plan: yes && i === lines.length - 1 ? plan : null });
   return reply;
 }
 function questionReply(ctx: Ctx, p: Row, text: string): string {

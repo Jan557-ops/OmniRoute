@@ -9,6 +9,7 @@ import { fanPost, publish } from "./media.ts";
 import { birthday, fresh } from "./voices.ts";
 import { dailyNational } from "./national.ts";
 import { dailyWorld } from "./world.ts";
+import { dailyNear, enjoy, letDown } from "./outings.ts";
 import { dailySponsors, monthlySponsorReview, weeklySponsors } from "./sponsors.ts";
 import { dailyStory } from "./story.ts";
 import { dailyContracts, weeklyTransfers } from "./transfers.ts";
@@ -25,6 +26,7 @@ export function processDay(ctx: Ctx) {
   if (s.fitness < 96) ctx.save("persona_state", s.id, { fitness: clamp(s.fitness + 1.35, 0, 96) });
   dailyAppointments(ctx);
   if (weekday(d) === 1) weekly(ctx);
+  dailyNear(ctx);
   dailyNational(ctx);
   dailyWorld(ctx);
   if (isMonthEnd(d)) { monthlySponsorReview(ctx); monthlyMarketDrift(ctx); monthEndFinance(ctx); }
@@ -72,15 +74,16 @@ function dailyAppointments(ctx: Ctx) {
 }
 function missed(ctx: Ctx, a: Record<string, any>) {
   if (a.kind === "sponsor") { const d = ctx.one("SELECT * FROM sponsor_deal WHERE career_id=? AND id=?", a.ref_id); if (d?.status === "active") ctx.save("sponsor_deal", d.id, { satisfaction: clamp(d.satisfaction - 14, 0, 100), log: [...d.log, { date: ctx.date, text: `Termin verpasst: ${a.title}` }] }); }
-  else if (a.ref_type === "person") ctx.relate(a.ref_id, "trust", -3, `Termin verpasst: ${a.title}`);
+  else if (a.ref_type === "person") { ctx.relate(a.ref_id, "trust", -3, `Termin verpasst: ${a.title}`); if (a.plan) letDown(ctx, a, true); }
 }
 export function attend(ctx: Ctx, id: string, yes: boolean): string {
   const a = ctx.get("appointment", id, "Termin");
   if (a.status !== "planned") throw new UserError("Der Termin ist bereits abgeschlossen.");
   if (yes && a.date > ctx.date) throw new UserError(`Der Termin findet erst am ${fmtDate(a.date)} statt.`);
+  if (yes && a.plan) return enjoy(ctx, a);
   ctx.save("appointment", id, { status: yes ? "done" : "cancelled" });
   ctx.closeTasks(`app:${id}`);
-  if (!yes) { if (a.kind === "sponsor") { const d = ctx.get("sponsor_deal", a.ref_id); ctx.save("sponsor_deal", d.id, { satisfaction: clamp(d.satisfaction - 6, 0, 100) }); return "Du hast den Termin abgesagt. Der Sponsor ist nicht begeistert."; } if (a.ref_type === "person") ctx.relate(a.ref_id, "trust", -1, `Termin abgesagt: ${a.title}`); return "Termin abgesagt."; }
+  if (!yes) { if (a.kind === "sponsor") { const d = ctx.get("sponsor_deal", a.ref_id); ctx.save("sponsor_deal", d.id, { satisfaction: clamp(d.satisfaction - 6, 0, 100) }); return "Du hast den Termin abgesagt. Der Sponsor ist nicht begeistert."; } if (a.ref_type === "person") { ctx.relate(a.ref_id, "trust", -1, `Termin abgesagt: ${a.title}`); if (a.plan) letDown(ctx, a, false); } return "Termin abgesagt."; }
   if (a.kind === "sponsor") { const d = ctx.get("sponsor_deal", a.ref_id); ctx.save("sponsor_deal", d.id, { satisfaction: clamp(d.satisfaction + 8, 0, 100), log: [...d.log, { date: ctx.date, text: a.title }] }); ctx.adjust("followers", ctx.state().followers * 0.002, a.title); return "Das Shooting lief professionell. Der Sponsor ist zufrieden."; }
   if (a.kind === "berater") { ctx.relate(a.ref_id, "trust", 4, a.title); ctx.relate(a.ref_id, "respect", 2, a.title); return "Ihr habt Lage, Ziele und nächste Schritte abgestimmt."; }
   if (a.ref_type === "person") ctx.relate(a.ref_id, "sympathy", 4, a.title);

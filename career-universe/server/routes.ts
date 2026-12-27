@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Row, Store } from "./db/store.ts";
 import { createCheckpoint, dumpCareer, importDump, restoreCheckpoint, rewindTo, type Dump } from "./db/history.ts";
+import { checkOuting, outingSchema, whenText } from "./engine/outings.ts";
 import { aiConfigSchema, aiState, ask, chatReply, proposeStories, readPhotos } from "./ai.ts";
 import { bookMarkdown, bookPdf, type PdfKit } from "./book.ts";
 import { execute } from "./commands.ts";
@@ -58,7 +59,12 @@ export const routes: [string, RegExp, (r: Request) => unknown][] = [
     return { items: list.slice(0, 40).map((t: unknown) => { const r = templateSchema.safeParse(t); return r.success ? { ok: true, template: r.data } : { ok: false, title: String((t as Row)?.title ?? (t as Row)?.id ?? "Ohne Titel"), errors: r.error.issues.slice(0, 5).map((x) => `${x.path.join(".")}: ${x.message}`) }; }) };
   }],
   ["POST", /^\/careers\/([\w-]+)\/ai\/ask$/, async ({ store, body, m }) => ask(store, m[1]!, z.object({ role: z.string(), question: z.string().max(2000).default(""), kind: z.enum(["answer", "article"]).default("answer") }).parse(body))],
-  ["POST", /^\/careers\/([\w-]+)\/ai\/chat$/, async ({ store, body, m }) => { const i = z.object({ person_id: z.string(), text: z.string().trim().min(1).max(1000) }).parse(body); return execute(store, m[1]!, "chat.free", { ...i, ai_reply: await chatReply(store, m[1]!, i.person_id, i.text) }); }],
+  ["POST", /^\/careers\/([\w-]+)\/ai\/chat$/, async ({ store, body, m }) => { const i = z.object({ person_id: z.string(), text: z.string().trim().min(1).max(1000) }).parse(body); const r = await chatReply(store, m[1]!, i.person_id, i.text); return execute(store, m[1]!, "chat.free", { ...i, ai_reply: r?.text, ai_plan: r?.plan }); }],
+  ["POST", /^\/careers\/([\w-]+)\/ai\/outing$/, async ({ store, body, m }) => {
+    const i = outingSchema.parse(body), c = new Ctx(store, m[1]!), { o } = checkOuting(c, i.person_id, i.outing, i.date), w = whenText(c, i.date);
+    const r = await chatReply(store, m[1]!, i.person_id, `${o.ask}, ${w}?`, `Ihr macht gerade fest aus: ${o.name}, ${w}. Du bist dabei. Sag nur kurz etwas dazu, ohne Uhrzeit und Preis, und schlag nichts anderes vor.`);
+    return execute(store, m[1]!, "chat.outing", { ...i, ai_reply: r?.text });
+  }],
   ["POST", /^\/careers\/([\w-]+)\/ai\/stories$/, async ({ store, body, m }) => proposeStories(store, m[1]!, z.object({ wish: z.string().max(600).default("") }).parse(body).wish)],
 ];
 

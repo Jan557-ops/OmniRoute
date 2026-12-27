@@ -1,3 +1,5 @@
+import { OUTINGS } from "./data/outings.ts";
+import { inMood, outingsFor } from "./engine/outings.ts";
 import { aiState } from "./ai.ts";
 import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES, INFO_CLASS_LABEL } from "../shared/constants.ts";
@@ -117,11 +119,11 @@ function feedPosts(c: Ctx) {
   return l.map(({ n: _n, ...p }) => ({ ...p, ...(p.club_id ? clubs.get(p.club_id) : null) }));
 }
 function phone(c: Ctx) {
-  const people = c.all("SELECT p.id, p.name, p.role, p.staff_role, p.active, p.club_id, r.trust, r.sympathy FROM person p LEFT JOIN relationship r ON r.person_id=p.id WHERE p.career_id=? AND p.role<>'self' AND (p.active=1 OR EXISTS(SELECT 1 FROM message m WHERE m.person_id=p.id))");
+  const people = c.all("SELECT p.id, p.name, p.role, p.staff_role, p.bio, p.birth_date, p.active, p.club_id, r.trust, r.sympathy FROM person p LEFT JOIN relationship r ON r.person_id=p.id WHERE p.career_id=? AND p.role<>'self' AND (p.active=1 OR EXISTS(SELECT 1 FROM message m WHERE m.person_id=p.id))");
   const msgs = c.all("SELECT * FROM message WHERE career_id=? ORDER BY date, rowid");
   const own = c.self();
   return {
-    me: { name: own.name }, date: c.date, people: people.map((p) => ({ ...p, topics: p.active && p.role !== "rival" ? topicsFor(c, p) : [] })), chats: msgs.filter((m) => m.channel === "chat").slice(-1500), emails: msgs.filter((m) => m.channel === "email").slice(-200).reverse(),
+    me: { name: own.name }, date: c.date, outings: OUTINGS.map(({ joy: _j, ask: _a, only: _o, not: _n, tired: _t, ...o }) => o), people: people.map(({ bio, birth_date, ...p }) => { const can = p.active && inMood(p) ? outingsFor({ ...p, bio, birth_date }, null, c.date).map((o) => o.id) : []; return { ...p, topics: p.active && p.role !== "rival" ? topicsFor(c, p) : [], outings: can, dates: c.all("SELECT id, date, title, plan FROM appointment WHERE career_id=? AND ref_id=? AND plan IS NOT NULL AND status='planned' ORDER BY date", p.id) }; }), chats: msgs.filter((m) => m.channel === "chat").slice(-1500), emails: msgs.filter((m) => m.channel === "email").slice(-200).reverse(),
     posts: feedPosts(c), followers: c.state().followers, followersHistory: c.all("SELECT date,value FROM metric WHERE career_id=? AND name='followers' ORDER BY date"), deals: activeDeals(c),
     appointments: c.all("SELECT * FROM appointment WHERE career_id=? ORDER BY date"), matches: c.all(`${MATCH} AND m.season_id=? ORDER BY m.date`, c.season.id).map((m) => ({ id: m.id, date: m.date, opponent: m.opponent, venue: m.venue, status: m.status, gf: m.gf, ga: m.ga, comp: m.comp })), tasks: c.all("SELECT * FROM task WHERE career_id=? ORDER BY status='open' DESC, due IS NULL, due, rowid DESC LIMIT 60"),
     bank: { balance: c.balance(), txns: c.all("SELECT * FROM txn WHERE career_id=? AND account='personal' ORDER BY date DESC, rowid DESC LIMIT 60"), history: c.all("SELECT date,value FROM metric WHERE career_id=? AND name='cash' ORDER BY date"), monthly: obligations(c) },

@@ -156,4 +156,12 @@ ALTER TABLE social_post ADD COLUMN card_json TEXT;
 ALTER TABLE social_post ADD COLUMN club_id TEXT;
 `,
   },
+  {
+    version: 8,
+    name: "verabredungen",
+    sql: `
+ALTER TABLE message ADD COLUMN plan TEXT;
+ALTER TABLE appointment ADD COLUMN plan TEXT;
+`,
+  },
 ];

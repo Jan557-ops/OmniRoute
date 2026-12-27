@@ -1,3 +1,5 @@
+import { PLAN_KINDS, PLAN_LABEL, type PlanKind } from "./data/outings.ts";
+import { inMood, outingsFor, planIn } from "./engine/outings.ts";
 import { z } from "zod";
 import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES } from "../shared/constants.ts";
@@ -25,7 +27,7 @@ const PERSONA: Record<string, string> = {
   agent: "Du bist der Spielerberater: verhandlungssicher, direkt, denkst in Karriereschritten.", journalist: "Du bist Sportjournalist eines fiktiven Mediums: neugierig, präzise, trennst Fakten von Spekulation.", coach: "Du bist der Trainer des Spielers: fordernd, fair, sprichst über Leistung und Einsatzzeit.", assistant: "Du bist der Co-Trainer: analytisch, loyal, machst konkrete Trainings- und Aufstellungsvorschläge.",
   director: "Du bist der Sportdirektor: planst Kader, Budgets und Vertragslaufzeiten.", president: "Du bist der Vereinspräsident: denkst an Ziele, Finanzen und Außenwirkung.", teammate: "Du bist ein Mitspieler: locker, ehrlich, kabinennah.", fan: "Du sprichst für die Fanvertretung: emotional, traditionsbewusst, aber konstruktiv.", finance: "Du bist der Finanzberater: nüchtern, warnst vor Klumpenrisiken, rechnest nachvollziehbar.", chronicler: "Du bist der Karrierechronist: erzählst die Karriere stilvoll und faktentreu.",
 };
-const chatSchema = z.union([z.object({ messages: z.array(z.string().min(1).max(1000)).min(1).max(5) }), z.object({ text: z.string().min(1).max(3000) })]);
+const chatSchema = z.union([z.object({ messages: z.array(z.string().min(1).max(1000)).min(1).max(5), plan: z.enum(PLAN_KINDS).nullish().catch(null) }), z.object({ text: z.string().min(1).max(3000) })]);
 const replySchema = z.object({ text: z.string().min(1).max(6000) }), articleSchema = z.object({ title: z.string().min(3).max(160), text: z.string().min(20).max(8000) }), storySchema = z.object({ templates: z.array(templateSchema).min(1).max(8) });
 /** Modelle liefern gelegentlich Text um das JSON herum; validiert wird immer gegen das Schema. */
 export function parseStrict<T extends z.ZodType>(raw: string, schema: T): z.output<T> {
@@ -51,16 +53,18 @@ export async function ask(store: Store, careerId: string, i: { role: string; que
   } catch (e) { if (!(e instanceof UserError)) throw e; return { ...rule(), fallback: e.message }; }
 }
 const ROLE_OF: Record<string, string> = { coach: "coach", agent: "agent", teammate: "teammate", journalist: "journalist", board: "president", national_coach: "coach", squad: "teammate" };
-export async function chatReply(store: Store, careerId: string, personId: string, text: string): Promise<string | undefined> {
+export async function chatReply(store: Store, careerId: string, personId: string, text: string, note = ""): Promise<{ text: string; plan?: PlanKind } | undefined> {
   const a = adapter(store);
   if (!a) return undefined;
   const c = new Ctx(store, careerId), p = c.get("person", personId, "Person"), role = p.role === "staff" ? (p.staff_role === "director" ? "director" : "assistant") : (ROLE_OF[p.role] ?? "teammate");
-  const turn = chatTurn(c, p, text, compact(roleContext(c, role)));
-  const write = async (note = "") => { const x = parseStrict(await a.chat(turn.system, turn.user + note), chatSchema); return tidy("messages" in x ? x.messages : [x.text], turn.earlier, text); };
+  const kind = note ? null : planIn(text), can = kind && outingsFor(p, c.date).some((o) => o.kind === kind);
+  if (can) note = inMood(c.relation(p.id)) ? `Dein Gegenüber schlägt vor, etwas zusammen zu machen (${PLAN_LABEL[kind]}). Du hast Lust und sagst ja. Den Ort sucht dein Gegenüber gleich selbst aus einer Liste aus, also nenn keinen Ort, keine Uhrzeit und keinen Preis.` : "Dein Gegenüber will etwas mit dir unternehmen. Dir ist gerade nicht danach, du sagst ab.";
+  const turn = chatTurn(c, p, text, compact(roleContext(c, role)), note);
+  const write = async (note = "") => { const x = parseStrict(await a.chat(turn.system, turn.user + note), chatSchema); return { ...tidy("messages" in x ? x.messages : [x.text], turn.earlier, text), plan: ("messages" in x && x.plan) || undefined }; };
   try {
     let r = await write();
     if (r.repeated.length) { const again = await write(`\n\nDein Entwurf hat wiederholt, was du schon gesagt hast: ${JSON.stringify(r.repeated)}. Schreib etwas anderes, gern kürzer.`); if (again.text) r = again; }
-    return r.text || undefined;
+    return r.text ? { text: r.text, plan: r.plan } : undefined;
   } catch (e) { if (e instanceof UserError) return undefined; throw e; }
 }
 /** Liest abfotografierte Bildschirme. Das Ergebnis geht durch dieselbe Prüftabelle wie ein Dateiimport und speichert selbst nichts. */

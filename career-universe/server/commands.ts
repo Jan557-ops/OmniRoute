@@ -6,6 +6,8 @@ import { REALISM_FIELDS } from "../shared/realism.ts";
 import { addDays, addYears, isIsoDate } from "../shared/dates.ts";
 import { Ctx, revertSource, UserError } from "./engine/context.ts";
 import { addClub, baselineSchema } from "./engine/create.ts";
+import { OUTINGS, PLAN_KINDS } from "./data/outings.ts";
+import { bookOuting, outingSchema } from "./engine/outings.ts";
 import { answerMessage, freeText, startTopic } from "./engine/chat.ts";
 import * as coach from "./engine/coach.ts";
 import { book, buyAsset, closeAccountCheck, income, sellAsset, toggleInsurance } from "./engine/finance.ts";
@@ -80,7 +82,8 @@ export const COMMANDS: Record<string, Def> = {
   /* Smartphone */
   "chat.answer": def(z.object({ id, option: text(20) }), () => "Nachricht beantwortet", (c, i) => answerMessage(c, i.id, i.option)),
   "chat.topic": def(z.object({ person_id: id, topic: text(20) }), () => "Gespräch begonnen", (c, i) => startTopic(c, i.person_id, i.topic)),
-  "chat.free": def(z.object({ person_id: id, text: text(1000), ai_reply: z.string().max(2000).optional() }), () => "Nachricht geschrieben", (c, i) => freeText(c, i.person_id, i.text, i.ai_reply)),
+  "chat.free": def(z.object({ person_id: id, text: text(1000), ai_reply: z.string().max(2000).optional(), ai_plan: z.enum(PLAN_KINDS).optional() }), () => "Nachricht geschrieben", (c, i) => freeText(c, i.person_id, i.text, i.ai_reply, i.ai_plan)),
+  "chat.outing": def(outingSchema, (i) => `Verabredet: ${OUTINGS.find((o) => o.id === i.outing)?.name ?? "Unternehmung"}`, (c, i) => bookOuting(c, i)),
   "chat.read": def(z.object({ person_id: id.nullish(), channel: z.enum(["chat", "email"]), id: id.nullish() }), () => "Gelesen", (c, i) => { if (i.id) c.store.run("UPDATE message SET is_read=1 WHERE career_id=? AND id=? AND is_read=0", c.id, i.id); else if (i.person_id) c.store.run("UPDATE message SET is_read=1 WHERE career_id=? AND channel=? AND person_id=? AND is_read=0", c.id, i.channel, i.person_id); }, { quiet: true }),
   "news.read": def(z.object({ id: id.nullish() }), () => "Gelesen", (c, i) => { if (i.id) c.store.run("UPDATE news SET is_read=1 WHERE career_id=? AND id=? AND is_read=0", c.id, i.id); else c.store.run("UPDATE news SET is_read=1 WHERE career_id=? AND is_read=0", c.id); }, { quiet: true }),
   "social.post": def(z.object({ text: z.string().trim().max(500).default(""), deal_id: id.nullish(), pictures: z.array(z.object({ id: z.string().regex(/^[\w.:-]{1,200}$/), w: z.number().int().min(1).max(8000), h: z.number().int().min(1).max(8000) })).max(4, "Höchstens vier Bilder je Beitrag").default([]) }).refine((x) => x.pictures.length > 0 || x.text.length >= 2, "Schreib etwas oder füge ein Bild hinzu"), (i) => (i.pictures.length ? "Bild gepostet" : "Beitrag veröffentlicht"), (c, i) => { if (i.deal_id && c.get("sponsor_deal", i.deal_id).status !== "active") throw new UserError("Der Sponsorenvertrag ist nicht aktiv."); return { id: userPost(c, i.text, i.deal_id ? "ad" : "post", i.deal_id ?? undefined, i.pictures).id }; }),
