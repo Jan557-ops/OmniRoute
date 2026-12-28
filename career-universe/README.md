@@ -44,6 +44,8 @@ Begleit-App für den Karrieremodus von EA SPORTS FC 27. Sie läuft als private S
 - **Spiele ohne Ergebnis:** Neue Spiele gelten als noch nicht gespielt, solange ihr Tag nicht vorbei ist. Ein Ergebnis ist nie Pflicht, auch beim Import nicht.
 - **Frühere Saisons** lassen sich im Matchday Center nachtragen. Das ändert Statistik und Vitrine, erzeugt aber keine Nachrichten, Zahlungen oder Aufgaben.
 - **Mannschaft** (Spielerkarriere): Startelf, Bank und Reserve mit Position und Rating, von Hand, als Liste oder per Foto. Fehlende Werte bleiben leer und werden nicht geschätzt.
+- **Karte:** `src/pages/map.tsx` zeichnet echte Städte, Straßen und Küsten auf ein Canvas, ohne Kartendienst und ohne Netzzugriff. Stadien und Flughäfen liegen richtig. Wohnung, Eltern, Arbeit, Lokale und Hotels sind erfunden und werden im passenden Ort an eine Straße gesetzt; man kann sie verschieben, umbenennen oder ausblenden. Trag dort keine echten Privatadressen ein.
+- **Zahlen aus EA FC:** In der Statistik lassen sich die Saisonsummen aus dem Spiel übernehmen (`season.numbers`). Sie gelten für alles bis zu diesem Tag, einzelne Spiele bleiben stehen und zählen nicht doppelt. Je Wettbewerb sind nur Einsätze und Tore bekannt, der Rest steht als „–“.
 - Steuern, Mieten und Preise sind vereinfacht und keine Beratung.
 - Arbeiten zwei Geräte im selben Moment, gilt der zuletzt gespeicherte Stand.
 - **Heimat und Wohnorte:** Unter Einstellungen, Profil & Umfeld steht, wo du aufgewachsen bist und was dein Umfeld sonst wissen soll. Familie und Freunde wohnen ohne eigene Angabe dort, bei mehreren Orten hat jede Person einen festen davon; Partnerin oder Partner lebt ohne Angabe bei dir. Ob jemand in der Nähe wohnt, wird am Vereinsnamen erkannt. Wer weiter weg wohnt, schlägt nichts Spontanes vor und kommt frühestens am nächsten Tag.
@@ -72,6 +74,10 @@ npm run dev
 **Ablauf:** Die Oberfläche ruft `web/backend.ts`, dieses `server/routes.ts`. Jede Änderung ist ein geprüftes Kommando mit Protokoll, dadurch ist alles rückspulbar. KI-Antworten werden gegen ein Schema geprüft und können nur Texte liefern, keine Datenbankeinträge ändern. Weitere KI-Anbieter lassen sich über `setModel()` in `server/ai.ts` anschließen.
 
 **Neue Inhalte:** Story-Vorlagen liegen in `server/story/`, Vereine und Stammdaten in `server/data/`, das Datenmodell in `server/db/migrations.ts`.
+
+### Kartendaten
+
+`public/karte/*.json` stammt aus Overture Maps (© OpenStreetMap-Mitwirkende, ODbL) und Natural Earth (gemeinfrei); die Quellenangabe steht auf der Karte und muss dort bleiben. Neu bauen: `tools/karte/bauen.py <ziel> <ausschnitte …>` holt nur die nötigen Teile der Overture-Dateien (braucht `pyarrow`, `shapely`), `welt.py` macht die Übersichtskarte, `verzeichnis.py` schreibt danach `server/data/atlas.ts`. Welche Vereine und Reiseziele einen Ausschnitt bekommen, steht in `tools/karte/orte.py`.
 
 ## Laufende Karrieren übernehmen
 

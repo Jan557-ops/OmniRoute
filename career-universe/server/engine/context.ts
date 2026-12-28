@@ -165,8 +165,8 @@ export class Ctx {
   schedule(days: number, kind: string, payload: unknown, src?: Source) {
     this.add("scheduled", { due: addDays(this.date, Math.max(1, days)), kind, payload, source_type: src?.type, source_id: src?.id });
   }
-  chronicle(kind: string, title: string, body: string, o: { importance?: number; info?: InfoClass; date?: string; src?: Source } = {}) {
-    this.add("chronicle", { date: o.date ?? this.date, season_id: this.career.season_id, kind, title, body, importance: o.importance ?? 1, info_class: o.info ?? "confirmed", source_type: o.src?.type, source_id: o.src?.id });
+  chronicle(kind: string, title: string, body: string, o: { importance?: number; info?: InfoClass; date?: string; src?: Source; season_id?: string } = {}) {
+    this.add("chronicle", { date: o.date ?? this.date, season_id: o.season_id ?? this.career.season_id, kind, title, body, importance: o.importance ?? 1, info_class: o.info ?? "confirmed", source_type: o.src?.type, source_id: o.src?.id });
   }
   decide(area: string, title: string, choice: string, consequence?: string, ref?: Source) {
     this.add("decision", { date: this.date, area, title, choice, consequence, ref_type: ref?.type, ref_id: ref?.id });

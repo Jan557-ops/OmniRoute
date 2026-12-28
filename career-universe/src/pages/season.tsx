@@ -8,7 +8,7 @@ export function Season() {
   const g = useGame(), d = useView("season"), [rank, setRank] = useState<number | null | undefined>(), [titles, setTitles] = useState<string[]>([]), [own, setOwn] = useState(""), [aw, setAw] = useState(""), [next, setNext] = useState(""), [lg, setLg] = useState("");
   if (!d) return <Loading />;
   const fr = rank === undefined ? d.rank : rank, awards = aw.split("\n").map((x) => x.trim()).filter((x) => x.length > 1), league = lg || d.league?.id || "";
-  const have = new Set(d.awards.map((x: Any) => x.name)), names = [...new Set([d.league?.name, ...d.titles.filter((t: string) => !d.leagues.some((l: Any) => l.name === t))].filter(Boolean))] as string[];
+  const flat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), owned = new Set(d.awards.map((x: Any) => flat(x.name))), have = { has: (t: string) => owned.has(flat(t)) }, names = [...new Set([d.league?.name, ...d.titles.filter((t: string) => !d.leagues.some((l: Any) => l.name === t))].filter(Boolean))] as string[];
   return (
     <>
       <PageHead title={`Saison ${d.season.label}`} text={d.over ? "Die Saison ist vorbei. Schließe sie ab, um Rückblick, Titelprämien und die neue Spielzeit zu erhalten." : `Läuft bis ${fmtDate(d.season.end_date)}. Du kannst jederzeit wechseln, wenn EA FC bereits weiter ist.`} />

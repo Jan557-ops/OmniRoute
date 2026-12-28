@@ -17,6 +17,8 @@ import { answerQuestion, declineInterview } from "./engine/interviews.ts";
 import { anchorFor, fairValue } from "./engine/market.ts";
 import { fixtureNews } from "./engine/fixtures.ts";
 import { takeJersey } from "./engine/jerseys.ts";
+import { placeSchema, removePlace, resetPlace, savePlace } from "./engine/places.ts";
+import { numbersSchema, seasonNumbers } from "./engine/numbers.ts";
 import { competitionId, loadSchedule, planMatch, reportFit, reportInjury, resetMatch, saveMatch, updateFixture } from "./engine/matches.ts";
 import { answerMoment } from "./engine/moments.ts";
 import { publish, userPost } from "./engine/media.ts";
@@ -149,6 +151,10 @@ export const COMMANDS: Record<string, Def> = {
   "national.tournament": def(z.object({ name: text(80, 2), year: z.number().int().min(2000).max(2100), stage: text(60), status: z.enum(["running", "done"]), note: z.string().max(300).nullish() }), (i) => `Turnier: ${i.name} ${i.year}`, (c, i) => { const e = c.one("SELECT id FROM tournament WHERE career_id=? AND name=? AND year=?", i.name, i.year); if (e) c.save("tournament", e.id, { stage: i.stage, status: i.status, note: i.note ?? null }); else c.add("tournament", i); if (i.status === "done") c.chronicle("national", `${i.name} ${i.year}: ${i.stage}`, i.note ?? "", { importance: /sieg|titel|gewonn|meister/i.test(i.stage) ? 4 : 2 }); }),
   "award.add": def(z.object({ kind: z.enum(["title", "personal"]), name: text(80, 2), note: z.string().max(300).nullish(), date: date.nullish() }), (i) => `${i.kind === "title" ? "Titel" : "Auszeichnung"}: ${i.name}`, (c, i) => ({ id: addAward(c, { ...i, note: i.note ?? undefined, date: i.date && i.date <= c.date ? i.date : undefined }).id })),
   "claim.drop": def(z.object({ key: text(40) }), () => "Nicht eintragen", (c, i) => { c.setFlag(`claim_off:${c.season.id}:${i.key}`, c.date); }, { quiet: true }),
+  "season.numbers": def(numbersSchema, () => "Saisonzahlen aus EA FC übernommen", (c, i) => { only(c, "player"); const r = seasonNumbers(c, i); if (i.market_value || i.overall) COMMANDS["profile.update"]!.run(c, { market_value: i.market_value ?? undefined, overall: i.overall ?? undefined }); return r; }),
+  "place.save": def(placeSchema, (i) => `Karte: ${i.name}`, (c, i) => ({ id: savePlace(c, i) })),
+  "place.remove": def(z.object({ key: text(80) }), () => "Ort von der Karte genommen", (c, i) => removePlace(c, i.key)),
+  "place.reset": def(z.object({ key: text(80).nullish() }), () => "Ort zurückgesetzt", (c, i) => resetPlace(c, i.key)),
   "award.remove": def(z.object({ id }), () => "Auszeichnung entfernt", (c, i) => { const a = c.get("award", i.id); if (a.source_type === "standing") { c.setFlag(`no_title:${a.season_id}`, c.date); c.setFlag(`claim_off:${a.season_id}:league`, c.date); } revertSource(c, "award", i.id); c.store.run("DELETE FROM award WHERE id=?", i.id); }),
   "chronicle.add": def(z.object({ title: text(120, 2), body: z.string().max(2000).default(""), date: date.nullish() }), (i) => `Chronik: ${i.title}`, (c, i) => c.chronicle("note", i.title, i.body, { date: i.date ?? undefined })),
   /* Trainer */

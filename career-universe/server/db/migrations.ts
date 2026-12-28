@@ -208,4 +208,13 @@ ALTER TABLE jersey ADD COLUMN kit TEXT;
 ALTER TABLE person ADD COLUMN lineup TEXT;
 `,
   },
+  {
+    version: 14,
+    name: "karte_und_saisonzahlen",
+    sql: `
+CREATE TABLE place(${own}, key TEXT, kind TEXT NOT NULL, name TEXT NOT NULL, note TEXT, lat REAL, lon REAL, person_id ${ref("person")}, hidden INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL);
+CREATE UNIQUE INDEX ix_place ON place(career_id, key);
+ALTER TABLE baseline_stat ADD COLUMN parts_json TEXT;
+`,
+  },
 ];

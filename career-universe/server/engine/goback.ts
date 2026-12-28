@@ -11,11 +11,11 @@ import { advanceTo } from "./time.ts";
  * Was der Nutzer eingetragen hat, bleibt: Spiele, Mannschaft, Personen, Einstellungen und Nachträge aus früheren Saisons.
  * Ergebnisse, die nach dem neuen Datum liegen, werden wieder zu geplanten Spielen.
  */
-const KEEP = new Set(["team.save", "team.add", "team.leave", "team.sort", "person.save", "career.settings", "career.goals", "profile.update", "baseline.save", "world.club", "world.competition", "squad.add", "squad.update", "squad.remove", "squad.generate", "tactic.save", "tactic.remove", "story.import", "story.toggle", "schedule.load", "time.keep"]);
+const KEEP = new Set(["team.save", "team.add", "team.leave", "team.sort", "person.save", "career.settings", "career.goals", "profile.update", "baseline.save", "world.club", "world.competition", "squad.add", "squad.update", "squad.remove", "squad.generate", "tactic.save", "tactic.remove", "story.import", "story.toggle", "schedule.load", "time.keep", "place.save", "place.remove", "place.reset"]);
 const KEEP_IMPORT = /^\{"kind":"(squad|stats|profile)"/;
 /** Nur Angaben des Nutzers, keine Folgen wie Buchungen oder Meldungen. */
-const TABLES = new Set(["career", "person", "player_profile", "coach_profile", "relationship", "club", "competition", "tactic", "baseline_stat", "custom_template"]);
-const WIPED = new Set(["baseline_stat", "tactic", "custom_template"]);
+const TABLES = new Set(["career", "person", "player_profile", "coach_profile", "relationship", "club", "competition", "tactic", "baseline_stat", "custom_template", "place"]);
+const WIPED = new Set(["baseline_stat", "tactic", "custom_template", "place"]);
 /** Verträge gelten ab ihrem Tag. Gehalt und Laufzeit der eigenen Person gehen deshalb mit zurück. */
 const OF_CONTRACT = new Set(["wage", "contract_until"]);
 const NOT_CAREER = new Set(["id", "key", "seq", "seed", "game_date", "updated_at", "season_id", "club_id", "parent_club_id", "person_id"]);

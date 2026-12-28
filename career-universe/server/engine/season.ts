@@ -33,7 +33,7 @@ export function seasonReview(ctx: Ctx, s: Row): Row {
   return { totals: t, national: natl, competitions: comps, awards: aw.map((a) => ({ kind: a.kind, name: a.name })), records: records(ms as any, mode), earned, marketValue: mv, best: best ? { date: best.date, opponent: best.opponent, gf: best.gf, ga: best.ga, rating: best.rating } : null, events, club, rank: s.final_rank, text: paras };
 }
 
-const bareTitle = (n: string) => n.trim().toLowerCase().replace(/^uefa\s+/, "");
+const bareTitle = (n: string) => n.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^uefa\s+/, "");
 /** Derselbe Titel kann in einer Saison nur einmal gewonnen werden. */
 export const sameTitle = (ctx: Ctx, name: string, season: string) => ctx.all("SELECT name FROM award WHERE career_id=? AND season_id=? AND kind='title'", season).some((x) => bareTitle(x.name) === bareTitle(name));
 export function addAward(ctx: Ctx, a: { kind: "title" | "personal"; name: string; date?: string; note?: string; season_id?: string; team?: string; src?: Source; quiet?: boolean }): Row {
@@ -42,7 +42,7 @@ export function addAward(ctx: Ctx, a: { kind: "title" | "personal"; name: string
   const src = { type: "award", id: row.id }, title = a.kind === "title", me = ctx.self().name, team = a.team ?? ctx.club()?.name;
   const league = title && ctx.season.league_id && ctx.one("SELECT id FROM competition WHERE career_id=? AND id=? AND name=? COLLATE NOCASE", ctx.season.league_id, a.name.trim());
   ctx.note("title", title ? `${team ?? me} ${league ? "ist Meister" : "gewinnt"}: ${a.name}` : `Ausgezeichnet: ${a.name}`, `vitrine?a=${row.id}`, { level: a.src && !a.quiet ? 3 : 2, detail: a.note ? `${a.note}. Steht jetzt in deiner Vitrine.` : "Steht jetzt in deiner Vitrine.", src });
-  ctx.chronicle(title ? "title" : "award", title ? `Titelgewinn: ${a.name}` : `Auszeichnung: ${a.name}`, a.note ?? `Saison ${ctx.season.label}`, { importance: 4, date: a.date, src });
+  ctx.chronicle(title ? "title" : "award", title ? `Titelgewinn: ${a.name}` : `Auszeichnung: ${a.name}`, a.note ?? `Saison ${row.season_id === ctx.season.id ? ctx.season.label : ctx.get("season", row.season_id).label}`, { importance: 4, date: a.date, src, season_id: row.season_id });
   publish(ctx, { category: title ? "Titel" : "Auszeichnung", info: "confirmed", importance: 3, headline: title ? `${team ?? me} ${league ? "ist Meister" : "gewinnt"}: ${a.name}` : `${me} erhält Auszeichnung: ${a.name}`, body: title ? `Der Titel „${a.name}“ geht an ${team ?? me}. ${me} hat daran entscheidenden Anteil.` : `${me} wurde mit „${a.name}“ geehrt.`, persons: [me], src });
   ctx.adjust("reputation", title ? 3 : 2, a.name, src); ctx.adjust("fans", title ? 5 : 2, a.name, src); ctx.adjust("morale", 5, a.name, src);
   if (title && !ctx.isPlayer) ctx.adjust("board", 8, a.name, src);
@@ -63,7 +63,7 @@ export function closeSeason(ctx: Ctx, i: { final_rank?: number | null; titles: s
   const rank = i.final_rank ?? (ctx.career.club_id ? currentRank(ctx) : null);
   ctx.save("season", s.id, { final_rank: rank });
   s.final_rank = rank;
-  for (const t of i.titles.filter((x, n, l) => x && l.indexOf(x) === n && !sameTitle(ctx, x, s.id))) addAward(ctx, { kind: "title", name: t });
+  for (const t of i.titles) if (t && !sameTitle(ctx, t, s.id)) addAward(ctx, { kind: "title", name: t });
   for (const t of i.awards.filter(Boolean)) addAward(ctx, { kind: "personal", name: t });
   if (!ctx.isPlayer && ctx.career.club_id) {
     let score = 0;

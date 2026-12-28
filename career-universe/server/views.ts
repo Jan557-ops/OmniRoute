@@ -23,6 +23,7 @@ import { topicsFor } from "./engine/chat.ts";
 import { activeAgent, activeDeals, assets, INSURANCES } from "./engine/finance.ts";
 import { fairValue, formOf } from "./engine/market.ts";
 import { national, nationalScore, windowKey, WINDOWS } from "./engine/national.ts";
+import { mapView } from "./engine/places.ts";
 import { cabinet } from "./engine/jerseys.ts";
 import { momentCard } from "./engine/moments.ts";
 import { sameTitle, seasonReview } from "./engine/season.ts";
@@ -240,7 +241,7 @@ function saves(c: Ctx) {
 const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, home: origin(c), notes: c.career.settings?.notes ?? "", overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
 const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
-export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, team: teamView, back: backView, board, club: clubView, tactics, saves, settings, ai };
+export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, team: teamView, back: backView, map: mapView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {
   if (!Object.hasOwn(VIEWS, name)) throw new UserError("Unbekannte Ansicht");
   return VIEWS[name]!(new Ctx(store, careerId));

@@ -5,9 +5,15 @@ export interface StatMatch {
 }
 export interface Totals {
   matches: number; apps: number; goals: number; assists: number; minutes: number; rating: number | null; wins: number; draws: number; losses: number; gf: number; ga: number;
-  yellow: number; red: number; motm: number; cleanSheets: number; /** Gespielte Partien, deren eigene Werte nicht bekannt sind. */ open: number; /** Deren Mannschaftsbilanz als S/U/N. */ openRecord: string; /** Falsch, wenn zu Einsätzen die Minuten fehlen. */ minutesKnown: boolean; winRate: number; pointsPerGame: number; goalsPer90: number; contributionsPer90: number; minutesPerGoal: number | null;
+  yellow: number; red: number; motm: number; cleanSheets: number; /** Gespielte Partien, deren eigene Werte nicht bekannt sind. */ open: number; /** Deren Mannschaftsbilanz als S/U/N. */ openRecord: string; /** Falsch, wenn zu Einsätzen die Minuten fehlen. */ minutesKnown: boolean; winRate: number; pointsPerGame: number; goalsPer90: number; contributionsPer90: number; minutesPerGoal: number | null; /** Nur Einsätze und Tore sind bekannt, der Rest steht allein in der Gesamtsumme. */ partial: boolean;
 }
-export interface Baseline { apps: number; goals: number; assists: number; minutes: number; rating?: number | null; wins: number; draws: number; losses: number; yellow: number; red: number; motm?: number | null; /** Enthält alle Spiele bis zu diesem Tag; deren Einzelwerte zählen dann nicht noch einmal. */ until?: string | null }
+export interface Baseline { apps: number; goals: number; assists: number; minutes: number; rating?: number | null; wins: number; draws: number; losses: number; yellow: number; red: number; motm?: number | null; /** Enthält alle Spiele bis zu diesem Tag; deren Einzelwerte zählen dann nicht noch einmal. */ until?: string | null; partial?: boolean }
+/** Zahlen aus dem Spiel nennen je Wettbewerb nur Einsätze und Tore. Was übrig bleibt, sind die kleinen Wettbewerbe. */
+export function byCompetition<T extends Baseline & { competition: string; parts?: { competition: string; apps: number; goals: number }[] | null }>(b: T): T[] {
+  if (!b.parts?.length) return [b];
+  const none = { assists: 0, minutes: 0, rating: null, wins: 0, draws: 0, losses: 0, yellow: 0, red: 0, motm: 0, parts: null, partial: true }, sum = (k: "apps" | "goals") => b.parts!.reduce((n, x) => n + x[k], 0), rest = { apps: b.apps - sum("apps"), goals: b.goals - sum("goals") };
+  return [...b.parts, ...(rest.apps > 0 ? [{ competition: "Weitere Pflichtspiele", ...rest }] : [])].map((x) => ({ ...b, ...none, ...x }));
+}
 
 /** Ausgang aus eigener Sicht; ein Elfmeterschießen entscheidet. */
 export function outcome(m: { gf: number; ga: number; pens?: string | null }): -1 | 0 | 1 {
@@ -18,7 +24,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** `mode` entscheidet, was als Einsatz zählt: Spieler nur mit Minuten, Trainer jedes Spiel. */
 export function aggregate(matches: StatMatch[], mode: "player" | "coach" = "player", baselines: Baseline[] = []): Totals {
   const t = { matches: 0, apps: 0, goals: 0, assists: 0, minutes: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, yellow: 0, red: 0, motm: 0, cleanSheets: 0, open: 0 };
-  let rs = 0, rn = 0, noMin = 0; const rec = [0, 0, 0];
+  let rs = 0, rn = 0, noMin = 0, partial = false; const rec = [0, 0, 0];
   const until = baselines.reduce((a, b) => (b.until && b.until > a ? b.until : a), "");
   for (const m of matches) {
     if (m.status && m.status !== "played") continue;
@@ -37,13 +43,14 @@ export function aggregate(matches: StatMatch[], mode: "player" | "coach" = "play
     t.gf += m.gf; t.ga += m.ga;
   }
   for (const b of baselines) {
+    if (b.partial) partial = true;
     t.matches += b.apps; t.apps += b.apps; t.goals += b.goals; t.assists += b.assists; t.minutes += b.minutes; t.wins += b.wins; t.draws += b.draws; t.losses += b.losses; t.yellow += b.yellow; t.red += b.red; t.motm += b.motm ?? 0;
     if (b.apps && !b.minutes) noMin++;
     if (b.rating != null) { rs += b.rating * b.apps; rn += b.apps; }
   }
   const decided = t.wins + t.draws + t.losses;
   return {
-    ...t, openRecord: rec.join("/"), minutesKnown: !noMin, rating: rn ? r2(rs / rn) : null, winRate: decided ? r2((t.wins / decided) * 100) : 0, pointsPerGame: decided ? r2((t.wins * 3 + t.draws) / decided) : 0,
+    ...t, partial, openRecord: rec.join("/"), minutesKnown: !noMin, rating: rn ? r2(rs / rn) : null, winRate: decided ? r2((t.wins / decided) * 100) : 0, pointsPerGame: decided ? r2((t.wins * 3 + t.draws) / decided) : 0,
     goalsPer90: t.minutes && !noMin ? r2((t.goals / t.minutes) * 90) : 0, contributionsPer90: t.minutes && !noMin ? r2(((t.goals + t.assists) / t.minutes) * 90) : 0, minutesPerGoal: t.goals && !noMin ? Math.round(t.minutes / t.goals) : null,
   };
 }

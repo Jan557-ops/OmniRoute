@@ -133,7 +133,7 @@ function cheer(ctx: Ctx, a: Row, n: number) {
 }
 /** Direkt nach dem Eintrag: Netz, Presse und die Ersten, die schreiben. Nachträge von früher bewegen niemanden mehr. */
 export function honour(ctx: Ctx, a: Row, national = false) {
-  if (diffDays(a.date, ctx.date) > 21 || a.season_id !== ctx.season.id) return;
+  if (diffDays(a.date, ctx.date) > 21) return;
   const rng = ctx.rng("honour", a.id), src = { type: "award", id: a.id }, v = { ...names(ctx), name: a.name }, title = a.kind === "title", league = isLeague(ctx, a), post = (pool: string[]) => fill(fresh(ctx, "fans", pool, rng), v), club = ctx.club();
   if (club && !national) clubSays(ctx, title ? CLUB_TITLE : CLUB_AWARD, v, rng, src);
   if (!small(a)) {
