@@ -20,7 +20,7 @@
   --color-club: var(--club, #f6c85f);
 }
 @layer base {
-  html { background: var(--color-pitch); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  html { background: var(--color-pitch); transition: background-color .5s ease; color: var(--color-ink); -webkit-font-smoothing: antialiased; }
   body { font-size: 14px; line-height: 1.5; min-height: 100dvh; }
   button, select, input[type="checkbox"], summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
@@ -36,7 +36,7 @@
 @utility field { @apply w-full min-w-0 rounded-md border border-line bg-deep px-3 py-2 text-ink placeholder:text-mute/70 hover:border-edge focus:border-lamp focus:outline-none; color-scheme: dark; }
 
 /* Flutlicht: ein einzelner, vereinsfarbener Lichtkegel hinter der Begegnung */
-.beam { background: radial-gradient(90% 130% at 12% -20%, color-mix(in oklab, var(--color-club) 34%, transparent), transparent 62%), linear-gradient(#171e26, #131920); }
+.beam { background: radial-gradient(90% 130% at 12% -20%, color-mix(in oklab, var(--color-club) 34%, transparent), transparent 62%), linear-gradient(color-mix(in oklab, var(--color-raised) 35%, var(--color-panel)), var(--color-panel)); }
 .panel-in { animation: rise .28s cubic-bezier(.2,.7,.3,1) both; }
 .toast-in { animation: slide .26s cubic-bezier(.2,.7,.3,1) both; }
 .fade-in { animation: fade .16s ease both; }
@@ -48,3 +48,9 @@
 
 /* Lange Inhalte dürfen Rasterspalten nie breiter machen als den Bildschirm. */
 @layer base { .grid > * { min-width: 0; } }
+
+/* Auslosung */
+.lose { animation: lose .62s ease-in-out infinite alternate; }
+@keyframes lose { from { transform: translate(-5px, 3px) rotate(-4deg); } to { transform: translate(6px, -9px) rotate(5deg); } }
+.lot { animation: lot .55s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes lot { from { opacity: 0; transform: scaleY(.12) translateY(40px); } }

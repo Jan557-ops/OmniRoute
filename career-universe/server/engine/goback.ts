@@ -14,12 +14,12 @@ import { advanceTo } from "./time.ts";
 const KEEP = new Set(["team.save", "team.add", "team.leave", "team.sort", "person.save", "career.settings", "career.goals", "profile.update", "baseline.save", "world.club", "world.competition", "squad.add", "squad.update", "squad.remove", "squad.generate", "tactic.save", "tactic.remove", "story.import", "story.toggle", "schedule.load", "time.keep", "place.save", "place.remove", "place.reset"]);
 const KEEP_IMPORT = /^\{"kind":"(squad|stats|profile)"/;
 /** Nur Angaben des Nutzers, keine Folgen wie Buchungen oder Meldungen. */
-const TABLES = new Set(["career", "person", "player_profile", "coach_profile", "relationship", "club", "competition", "tactic", "baseline_stat", "custom_template", "place"]);
+const TABLES = new Set(["career", "person", "player_profile", "coach_profile", "relationship", "club", "competition", "tactic", "baseline_stat", "custom_template", "place", "draw"]);
 const WIPED = new Set(["baseline_stat", "tactic", "custom_template", "place"]);
 /** Verträge gelten ab ihrem Tag. Gehalt und Laufzeit der eigenen Person gehen deshalb mit zurück. */
 const OF_CONTRACT = new Set(["wage", "contract_until"]);
 const NOT_CAREER = new Set(["id", "key", "seq", "seed", "game_date", "updated_at", "season_id", "club_id", "parent_club_id", "person_id"]);
-const FIXTURE = ["date", "competition_id", "club_id", "opponent", "venue", "venue_open", "team", "round", "derby"] as const;
+const FIXTURE = ["date", "competition_id", "club_id", "opponent", "venue", "venue_open", "team", "round", "derby", "place"] as const;
 
 /** Frühestes erreichbares Datum in der laufenden Saison und die Ergebnisse, die dabei wieder offen würden. */
 export function backView(ctx: Ctx) {
@@ -80,7 +80,7 @@ export function goBack(store: Store, careerId: string, date: string): { reopened
       if (!live) { const row = { ...m, competition_id: base.competition_id }; if (!old) store.insert("match", row); else if (JSON.stringify(old) !== JSON.stringify(m)) store.update("match", m.id, row); if (!old || old.revision !== m.revision || old.status !== m.status) { store.run("DELETE FROM match_player WHERE career_id=? AND match_id=?", careerId, m.id); for (const x of squad(m.id)) store.insert("match_player", x); } continue; }
       if (m.status === "played" && m.date > date) reopened++;
       if (old?.status === "played" && (m.status === "planned" || m.date > date)) resetMatch(ctx, m.id, true);
-      if (!old) ctx.add("match", { id: m.id, season_id: season, status: "planned", ...base }); else if (old.status === "planned" && FIXTURE.some((k) => old[k] !== m[k])) store.update("match", m.id, base);
+      if (!old) ctx.add("match", { id: m.id, season_id: season, status: "planned", ...base }); else if (old.status === "planned" && FIXTURE.some((k) => JSON.stringify(old[k]) !== JSON.stringify(m[k]))) store.update("match", m.id, base);
       if (m.status === "played" && m.date <= date && !(old?.status === "played" && old.revision === m.revision && old.gf === m.gf && old.ga === m.ga)) results.push(m);
     }
     for (const m of results.sort((a, b) => a.date.localeCompare(b.date))) {
@@ -89,6 +89,8 @@ export function goBack(store: Store, careerId: string, date: string): { reopened
       if (m.venue_open) store.update("match", m.id, { venue_open: 1 });
     }
     if (date > ctx.date) advanceTo(ctx, date);
+    // Wo gespielt wurde, gilt auch dann, wenn es erst später nachgetragen wurde.
+    for (const m of matches) { const now = ctx.one("SELECT id, venue, venue_open, place_json FROM match WHERE career_id=? AND id=?", m.id); if (now && (now.venue !== m.venue || now.venue_open !== m.venue_open || JSON.stringify(now.place) !== JSON.stringify(m.place))) store.update("match", m.id, { venue: m.venue, venue_open: m.venue_open, place: m.place }); }
     for (const j of jerseys) {
       const m = j.match_id && ctx.one("SELECT * FROM match WHERE career_id=? AND id=?", j.match_id), mine = ctx.one("SELECT id FROM jersey WHERE career_id=? AND id=?", j.id);
       if (mine) store.update("jersey", j.id, { who: j.who, number: j.number, kit: j.kit });

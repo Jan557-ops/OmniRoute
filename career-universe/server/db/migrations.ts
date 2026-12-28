@@ -217,4 +217,12 @@ CREATE UNIQUE INDEX ix_place ON place(career_id, key);
 ALTER TABLE baseline_stat ADD COLUMN parts_json TEXT;
 `,
   },
+  {
+    version: 15,
+    name: "spielorte_und_auslosungen",
+    sql: `
+ALTER TABLE match ADD COLUMN place_json TEXT;
+CREATE TABLE draw(${own}, competition TEXT NOT NULL, round TEXT, date TEXT NOT NULL, items_json TEXT NOT NULL DEFAULT '[]', seen INTEGER NOT NULL DEFAULT 0);
+`,
+  },
 ];

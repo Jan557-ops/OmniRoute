@@ -1,3 +1,4 @@
+import { km } from "../shared/geo.ts";
 /** Zeichnet die Karte: Dateien laden, Linien entpacken, Ausschnitt auf eine Leinwand bringen. Kein Kartendienst, alles liegt in der Seite. */
 type Ring = string[];
 export interface RegionFile { id: string; name: string; c: [number, number]; b: [w: number, s: number, e: number, n: number]; q: number; water: Ring[]; stream: string[]; green: Ring[]; sand: Ring[]; field: Ring[]; reef?: Ring[]; roads: Record<string, string[]>; names: [string, number, number, number, string][]; spots: [string, number, number, number][]; peaks: [string, number, number, number][] }
@@ -9,7 +10,7 @@ export const mx = (lon: number) => (lon + 180) / 360;
 export const my = (lat: number) => { const s = Math.sin(Math.max(-85.05, Math.min(85.05, lat)) * RAD); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
 export const toLon = (x: number) => x * 360 - 180;
 export const toLat = (y: number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / RAD;
-export const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => { const s = Math.sin(((b.lat - a.lat) * RAD) / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(((b.lon - a.lon) * RAD) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(s)); };
+export { km } from "../shared/geo.ts";
 
 /** Eine Linie steht als Folge kleiner Schritte da, je Punkt erst Breite, dann Länge. */
 export function decode(s: string, q: number, w: number, so: number): [lon: number, lat: number][] {

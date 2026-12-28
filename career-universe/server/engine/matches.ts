@@ -17,6 +17,7 @@ import { matchInterview } from "./interviews.ts";
 import { type Hurt, forgetEntry, hurtEffects, hurtNow, hurtOn, setFit, setInjury, syncInjury } from "./injury.ts";
 import { fitAgain, hurtNews } from "./hurt-talk.ts";
 import { money } from "./fmt.ts";
+import { placeFor } from "./travel.ts";
 import { type Schedule, SCHEDULES } from "../data/schedules.ts";
 
 export const STAT = ["minutes", "started", "goals", "assists", "rating", "yellow", "red", "captain", "motm", "injury", "injury_days", "special", "table_rank", "formation", "tactic", "possession", "shots", "shots_on", "opp_shots", "xg", "opp_xg", "passes", "corners", "fouls", "attendance", "pens"] as const;
@@ -27,7 +28,7 @@ export function competitionId(ctx: Ctx, name: string, type?: string): string {
   const c = l.find((x) => x.type === "continental") ?? exact ?? l[0];
   return c?.id ?? ctx.add("competition", { name: name.trim(), type: type ?? typeOf(name) ?? "cup" }).id;
 }
-const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: normRound(i.round), derby: i.derby ? 1 : 0 });
+const baseRow = (ctx: Ctx, i: Row) => ({ date: i.date, competition_id: competitionId(ctx, i.competition, i.competition_type), opponent: i.opponent.trim(), venue: i.venue, venue_open: 0, team: i.team ?? "club", round: normRound(i.round), derby: i.derby ? 1 : 0, ...(i.city !== undefined ? { place: i.city && i.venue === "N" ? placeFor(i.city) : null } : {}) });
 
 /** Die Saison, in der ein Spiel liegt. Frühere Saisons der Karriere gehören dazu, künftige gibt es noch nicht. */
 function seasonFor(ctx: Ctx, date: string, m?: Row): Row {

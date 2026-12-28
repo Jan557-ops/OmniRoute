@@ -17,7 +17,7 @@ export const num = (v: number | null | undefined, d = 0) => (v == null ? "–" :
 export const signed = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toLocaleString("de-DE", { maximumFractionDigits: d })}`;
 
 export function Btn({ tone = "plain", small, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "main" | "plain" | "bad" | "ghost"; small?: boolean }) {
-  return <button type="button" {...p} className={cx("inline-flex items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap transition-colors disabled:opacity-45", small ? "px-2.5 py-1.5 text-[13px]" : "px-4 py-2", tone === "main" && "bg-lamp text-[#17140a] enabled:hover:bg-[#ffd987]", tone === "plain" && "border border-edge bg-raised enabled:hover:border-mute enabled:hover:bg-[#242e39]", tone === "bad" && "border border-bad/50 text-bad enabled:hover:bg-bad/10", tone === "ghost" && "text-soft enabled:hover:bg-raised enabled:hover:text-ink", className)} />;
+  return <button type="button" {...p} className={cx("inline-flex items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap transition-colors disabled:opacity-45", small ? "px-2.5 py-1.5 text-[13px]" : "px-4 py-2", tone === "main" && "bg-lamp text-[#17140a] enabled:hover:bg-[#ffd987]", tone === "plain" && "border border-edge bg-raised enabled:hover:border-mute enabled:hover:brightness-125", tone === "bad" && "border border-bad/50 text-bad enabled:hover:bg-bad/10", tone === "ghost" && "text-soft enabled:hover:bg-raised enabled:hover:text-ink", className)} />;
 }
 export function Panel({ title, aside, children, className, flush }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (

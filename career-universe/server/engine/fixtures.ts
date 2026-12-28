@@ -9,13 +9,14 @@ import { finalBuzz } from "./honours.ts";
 import { hurtNow, hurtOn } from "./injury.ts";
 import { clearClashes, inMood, near } from "./outings.ts";
 import { dayName, dayWord } from "./schedule.ts";
+import { inCity } from "./travel.ts";
 import { fresh, voiceOf } from "./voices.ts";
 
 const FULL = "SELECT m.*, c.name comp, c.type comp_type FROM match m JOIN competition c ON c.id=m.competition_id WHERE m.career_id=?";
 export const stageOf = (m: Row) => [m.comp, m.round].filter(Boolean).join(", ");
 /** Für Claude: Ist heute, morgen oder übermorgen Spieltag? Steht bei jeder Rolle ganz oben. */
 export function matchLine(ctx: Ctx): string {
-  const me = ctx.self().name, where = (m: Row) => `${m.team === "national" ? "mit der Nationalmannschaft " : ""}${m.venue === "A" ? "auswärts bei" : m.venue === "H" ? "zu Hause gegen" : "gegen"} ${m.opponent} (${stageOf(m)})`;
+  const me = ctx.self().name, where = (m: Row) => `${m.team === "national" ? "mit der Nationalmannschaft " : ""}${m.venue === "A" ? "auswärts bei" : m.venue === "H" ? "zu Hause gegen" : "gegen"} ${m.opponent}${inCity(m)} (${stageOf(m)})`;
   const done = ctx.one(`${FULL} AND m.status='played' AND m.date=? LIMIT 1`, ctx.date), m = ctx.one(`${FULL} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 1`, ctx.date), out: string[] = [];
   if (done) out.push(`HEUTE WAR SPIELTAG. Das Spiel ${where(done)} ist vorbei, es ging ${done.gf}:${done.ga} aus.${ctx.isPlayer && !done.minutes ? ` ${me} war nicht dabei.` : ""}`);
   if (!m) return [...out, done ? "" : "Heute ist kein Spiel eingetragen.", "Wann das nächste Spiel ist, steht noch nicht fest. Nenne keins."].filter(Boolean).join(" ");

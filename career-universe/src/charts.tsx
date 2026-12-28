@@ -28,12 +28,12 @@ export function Trend({ data, series, fmt = short, height = 220, zero, domain, t
     <Frame series={series} empty={rows.length < 2 && "Sobald mindestens zwei Messpunkte vorliegen, erscheint hier der Verlauf."} table={<Table head={["Datum", ...series.map((s) => s.label)]} right={series.map((_, i) => i + 1)}>{[...rows].reverse().map((r) => <tr key={r.date}><td>{fmtDate(r.date)}</td>{series.map((s) => <td key={s.key} className="text-right">{r[s.key] == null ? "–" : fmt(r[s.key])}</td>)}</tr>)}</Table>}>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={rows} margin={{ top: 8, right: 10, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="#28323d" />
+          <CartesianGrid vertical={false} stroke="var(--color-line)" />
           <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} {...axis} minTickGap={42} tickFormatter={(t) => new Date(t).toLocaleDateString("de-DE", many ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "2-digit", month: "2-digit", timeZone: "UTC" })} />
           <YAxis {...axis} width={62} tickFormatter={fmt === short || !fmt ? short : (v) => (Math.abs(v) >= 1e4 ? short(v) : fmt(v))} domain={domain ?? [zero ? 0 : "auto", "auto"]} />
           {target != null && <ReferenceLine y={target} stroke="#8c9ba9" strokeDasharray="4 4" />}
           <Tooltip content={<Tip series={series} fmt={fmt} head={(r: Any) => fmtDate(r.date)} />} cursor={{ stroke: "#8c9ba9", strokeWidth: 1 }} />
-          {series.map((s) => <Line key={s.key} dataKey={s.key} stroke={HUES[s.hue ?? 0]} strokeWidth={2} type="monotone" dot={rows.length < 14 ? { r: 3, strokeWidth: 0, fill: HUES[s.hue ?? 0] } : false} activeDot={{ r: 5, stroke: "#151b22", strokeWidth: 2 }} connectNulls isAnimationActive={false} />)}
+          {series.map((s) => <Line key={s.key} dataKey={s.key} stroke={HUES[s.hue ?? 0]} strokeWidth={2} type="monotone" dot={rows.length < 14 ? { r: 3, strokeWidth: 0, fill: HUES[s.hue ?? 0] } : false} activeDot={{ r: 5, stroke: "var(--color-panel)", strokeWidth: 2 }} connectNulls isAnimationActive={false} />)}
         </LineChart>
       </ResponsiveContainer>
     </Frame>
@@ -44,11 +44,11 @@ export function Bars({ data, x, series, fmt = short, height = 220, stacked, head
     <Frame series={series} empty={!data.length && "Noch keine Daten vorhanden."} table={<Table head={[" ", ...series.map((s) => s.label)]} right={series.map((_, i) => i + 1)}>{data.map((r, i) => <tr key={i}><td>{head ? head(r) : r[x]}</td>{series.map((s) => <td key={s.key} className="text-right">{r[s.key] == null ? "–" : fmt(r[s.key])}</td>)}</tr>)}</Table>}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%" onClick={(e: Any) => { const r = data[Number(e?.activeTooltipIndex)]; if (r && onPick) onPick(r); }}>
-          <CartesianGrid vertical={false} stroke="#28323d" />
+          <CartesianGrid vertical={false} stroke="var(--color-line)" />
           <XAxis dataKey={x} {...axis} interval="preserveStartEnd" minTickGap={8} />
           <YAxis {...axis} width={58} tickFormatter={short} domain={domain} ticks={typeof domain?.[1] === "number" && domain[1] <= 5 ? Array.from({ length: domain[1] + 1 }, (_x, i) => i) : undefined} />
           <Tooltip content={<Tip series={series} fmt={fmt} head={head} />} cursor={{ fill: "#ffffff0a" }} />
-          {series.map((s, i) => <Bar key={s.key} dataKey={s.key} fill={HUES[s.hue ?? 0]} maxBarSize={30} stackId={stacked ? "a" : undefined} radius={!stacked || i === series.length - 1 ? [4, 4, 0, 0] : 0} stroke={stacked ? "#151b22" : undefined} strokeWidth={stacked ? 1 : 0} isAnimationActive={false}>{data.map((_, k) => <Cell key={k} />)}</Bar>)}
+          {series.map((s, i) => <Bar key={s.key} dataKey={s.key} fill={HUES[s.hue ?? 0]} maxBarSize={30} stackId={stacked ? "a" : undefined} radius={!stacked || i === series.length - 1 ? [4, 4, 0, 0] : 0} stroke={stacked ? "var(--color-panel)" : undefined} strokeWidth={stacked ? 1 : 0} isAnimationActive={false}>{data.map((_, k) => <Cell key={k} />)}</Bar>)}
         </BarChart>
       </ResponsiveContainer>
     </Frame>

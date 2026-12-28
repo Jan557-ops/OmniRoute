@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Beer, BriefcaseBusiness, Building2, Flag, Heart, House, Hotel, KeyRound, LocateFixed, MapPin, Minus, Pencil, Plane, PlaneTakeoff, Plus, Search, ShoppingBag, Users, Utensils, X } from "lucide-react";
+import { Beer, BriefcaseBusiness, Building2, Flag, Goal, Heart, House, Hotel, KeyRound, LocateFixed, MapPin, Minus, Pencil, Plane, PlaneTakeoff, Plus, Search, ShoppingBag, Users, Utensils, X } from "lucide-react";
 import { GROUNDS, REGIONS, TOWNS } from "../../server/data/atlas.ts";
 import type { PlaceKind } from "../../server/engine/places.ts";
 import { siteOf } from "../../server/data/web.ts";
 import { diffDays, fmtDate } from "../../shared/dates.ts";
 import { api, useGame, useRoute, useView, type Any } from "../api.tsx";
 import { type Box, DETAIL, km, loadRegion, loadWorld, MAXZ, MINZ, mx, my, paint, type Region, regionOf, settle, toLat, toLon, type View } from "../atlas.ts";
-import { Ask, Btn, cx, Empty, Field, Loading, Modal, money, num, Sel } from "../ui.tsx";
+import { Ask, Btn, cx, Empty, Field, Loading, Modal, money, num, Seg, Sel } from "../ui.tsx";
 import { Planner } from "./planner.tsx";
+import { StopCard, TONE, toneOf, Trips } from "./trips.tsx";
 
-type Kind = PlaceKind | "stadt" | "zuhaben";
+type Kind = PlaceKind | "stadt" | "zuhaben" | keyof typeof TONE;
 const LOOK: Record<Kind, [icon: typeof House, color: string, label: string]> = {
   wohnung: [House, "#f6c85f", "Zuhause"], familie: [Heart, "#f58aa8", "Familie"], freunde: [Users, "#8ec5ff", "Freunde"], arbeit: [BriefcaseBusiness, "#c3a6ff", "Arbeit"], verein: [Flag, "#eef2f5", "Verein"],
   essen: [Utensils, "#ffab66", "Essen"], ausgehen: [Beer, "#5fd0c5", "Ausgehen"], shoppen: [ShoppingBag, "#e79bf0", "Shoppen"], hotel: [Hotel, "#7fb4ff", "Hotel"], reise: [Plane, "#7fb4ff", "Reiseziel"],
   immobilie: [Building2, "#f6c85f", "Dein Eigentum"], zuhaben: [KeyRound, "#a3d977", "Zu haben"], flughafen: [PlaneTakeoff, "#b4c0cb", "Flughafen"], eigen: [MapPin, "#f07167", "Eigener Ort"], stadt: [MapPin, "#f6c85f", "Stadt"],
+  heim: [House, TONE.heim, "Heimstadion"], spiel: [Goal, TONE.spiel, "Hier gespielt"], kommt: [Goal, TONE.kommt, "Kommt noch"],
 };
-interface Mark { id: string; kind: Kind; name: string; lat: number; lon: number; rank: number; note?: string; pin?: Any; dest?: Any; stay?: Any; offer?: Any; count?: number; small?: boolean }
+interface Mark { id: string; kind: Kind; name: string; lat: number; lon: number; rank: number; note?: string; pin?: Any; dest?: Any; stay?: Any; offer?: Any; stop?: Any; count?: number; small?: boolean }
 const LAYERS: [string, string, Kind[]][] = [["meine", "Meine Orte", ["wohnung", "familie", "freunde", "arbeit", "verein", "immobilie", "flughafen", "eigen"]], ["essen", "Essen", ["essen"]], ["ausgehen", "Ausgehen & Shoppen", ["ausgehen", "shoppen"]], ["hotels", "Hotels & Reiseziele", ["hotel", "reise"]], ["zuhaben", "Wohnungen zu haben", ["zuhaben"]]];
 const CITY_Z = 12.2, RANK: Partial<Record<Kind, number>> = { wohnung: 0, eigen: 1, familie: 1, arbeit: 1, verein: 2, freunde: 2, immobilie: 2, flughafen: 3 };
 /** Ungefähre Strecke auf der Straße und wie man sie zurücklegt. */
@@ -29,9 +31,15 @@ const span = (a: string, b: string) => `${fmtDate(a).slice(0, 6)} bis ${fmtDate(
 interface Handle { fly: (lat: number, lon: number, z: number) => void; zoom: (d: number) => void; view: () => View }
 const clampView = (v: View, H: number): View => { const z = Math.max(MINZ, Math.min(MAXZ, v.z)), half = H / 2 / (256 * 2 ** z); return { z, x: Math.max(0, Math.min(1, v.x)), y: half >= 0.5 ? 0.5 : Math.max(half, Math.min(1 - half, v.y)) }; };
 let last: View | null = null; // Beim Wiederkommen liegt die Karte da, wo man sie verlassen hat.
-function Canvas({ marks, sel, placing, onPick, onTap, onView, handle, start }: { marks: Mark[]; sel: string; placing: boolean; onPick: (m: Mark) => void; onTap: (lat: number, lon: number) => void; onView: (z: number, near: string[]) => void; handle: RefObject<Handle | null>; start: View }) {
-  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), view = useRef<View>(last ?? start), pins = useRef(new Map<string, HTMLButtonElement>()), frame = useRef(0), anim = useRef(0), props = useRef({ marks, sel, onView }), told = useRef(""), widths = useRef(new Map<string, number>());
-  props.current = { marks, sel, onView };
+interface Leg { a: [number, number]; b: [number, number]; been: boolean }
+/** Flugbögen von Stadion zu Stadion. Gestrichelt ist, was noch kommt. */
+function arcs(c: CanvasRenderingContext2D, legs: Leg[], sx: (lon: number) => number, sy: (lat: number) => number, W: number, H: number) {
+  c.lineWidth = 1.5; for (const l of legs) { const x = sx(l.a[1]), y = sy(l.a[0]), u = sx(l.b[1]), v = sy(l.b[0]), far = Math.hypot(u - x, v - y); if (far < 14 || Math.max(x, u) < 0 || Math.min(x, u) > W || Math.min(y, v) - far * 0.2 > H || Math.max(y, v) < 0) continue; c.strokeStyle = l.been ? TONE.spiel : TONE.kommt; c.globalAlpha = l.been ? 0.55 : 0.7; c.setLineDash(l.been ? [] : [5, 5]); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo((x + u) / 2, (y + v) / 2 - far * 0.2, u, v); c.stroke(); }
+  c.setLineDash([]); c.globalAlpha = 1;
+}
+function Canvas({ marks, legs, sel, placing, onPick, onTap, onView, handle, start }: { marks: Mark[]; legs: Leg[]; sel: string; placing: boolean; onPick: (m: Mark) => void; onTap: (lat: number, lon: number) => void; onView: (z: number, near: string[]) => void; handle: RefObject<Handle | null>; start: View }) {
+  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), view = useRef<View>(last ?? start), pins = useRef(new Map<string, HTMLButtonElement>()), frame = useRef(0), anim = useRef(0), props = useRef({ marks, legs, sel, onView }), told = useRef(""), widths = useRef(new Map<string, number>());
+  props.current = { marks, legs, sel, onView };
   const draw = useCallback(() => {
     frame.current = 0; const el = box.current, c = cv.current?.getContext("2d"); if (!el || !c || !cv.current) return; const W = el.clientWidth, H = el.clientHeight, ratio = Math.min(2, devicePixelRatio || 1); if (!W) return;
     if (cv.current.width !== Math.round(W * ratio) || cv.current.height !== Math.round(H * ratio)) { cv.current.width = Math.round(W * ratio); cv.current.height = Math.round(H * ratio); }
@@ -45,10 +53,10 @@ function Canvas({ marks, sel, placing, onPick, onTap, onView, handle, start }: {
       let w = widths.current.get(m.name); if (!w) { c.font = '600 12.5px "Archivo Variable", system-ui, sans-serif'; widths.current.set(m.name, (w = c.measureText(m.name).width + 8)); } const label = { x: x - w / 2, y: y + (dot ? 6 : 2), w, h: 17 }, show = !hit({ ...label, y: label.y + 1 }) && (!dot || v.z > 3.2); if (show) taken.push(label);
       b.dataset.dot = dot ? "1" : ""; b.dataset.label = show ? "1" : "";
     }
-    paint(c, W, H, ratio, v, near.map(regionOf).filter((r): r is Region => !!r), taken);
+    paint(c, W, H, ratio, v, near.map(regionOf).filter((r): r is Region => !!r), taken); arcs(c, props.current.legs, sx, sy, W, H);
   }, []);
   const redraw = useCallback(() => { if (!frame.current) frame.current = requestAnimationFrame(draw); }, [draw]);
-  useLayoutEffect(() => { draw(); }, [marks, sel, draw]);
+  useLayoutEffect(() => { draw(); }, [marks, legs, sel, draw]);
   useEffect(() => { const o = new ResizeObserver(redraw); o.observe(box.current!); loadWorld().then(redraw, () => {}); document.fonts?.ready.then(() => { widths.current.clear(); redraw(); }); return () => { o.disconnect(); cancelAnimationFrame(frame.current); frame.current = 0; cancelAnimationFrame(anim.current); }; }, [redraw]);
   const zoomAt = useCallback((d: number, px?: number, py?: number) => { const el = box.current!, W = el.clientWidth, H = el.clientHeight, v = view.current, z = Math.max(MINZ, Math.min(MAXZ, v.z + d)), a = 256 * 2 ** v.z, b = 256 * 2 ** z, ox = (px ?? W / 2) - W / 2, oy = (py ?? H / 2) - H / 2; view.current = { z, x: v.x + ox / a - ox / b, y: v.y + oy / a - oy / b }; redraw(); }, [redraw]);
   useEffect(() => {
@@ -99,9 +107,10 @@ function find(q: string, marks: Mark[], dests: Any[]): Hit[] {
   return (out as Any[]).sort((a, b) => a.s - b.s || a.name.length - b.name.length).slice(0, 8);
 }
 
+const NONE: Leg[] = [];
 /* ───────── Seite ───────── */
 export function MapPage() {
-  const g = useGame(), d = useView("map"), { query } = useRoute(), handle = useRef<Handle | null>(null), [z, setZ] = useState(12), [near, setNear] = useState<string[]>([]), [loaded, setLoaded] = useState(0), [bad, setBad] = useState(""), [sel, setSel] = useState(query.get("o") ?? ""), [off, setOff] = useState<Set<string>>(new Set(["zuhaben"])), [q, setQ] = useState(""), [placing, setPlacing] = useState<Any>(null), [edit, setEdit] = useState<Any>(null), panel = useRef<HTMLDivElement>(null);
+  const g = useGame(), d = useView("map"), t = useView("travel"), { query } = useRoute(), handle = useRef<Handle | null>(null), [z, setZ] = useState(12), [near, setNear] = useState<string[]>([]), [loaded, setLoaded] = useState(0), [bad, setBad] = useState(""), [sel, setSel] = useState(query.get("o") ?? ""), [off, setOff] = useState<Set<string>>(new Set(["zuhaben"])), [q, setQ] = useState(""), [placing, setPlacing] = useState<Any>(null), [edit, setEdit] = useState<Any>(null), panel = useRef<HTMLDivElement>(null), games = query.get("v") === "spiele", [season, setSeason] = useState("");
   const want = useMemo(() => { const base = d?.city?.region || d?.pins.find((p: Any) => p.key === "wohnung")?.region; return [...new Set([...(REGIONS[base] ? [base] : []), ...(d?.pins ?? []).filter((p: Any) => p.around && REGIONS[p.region]).map((p: Any) => p.region), ...near])] as string[]; }, [d, near]);
   useEffect(() => { for (const id of want) if (!regionOf(id)) loadRegion(id).then(() => { setBad(""); setLoaded((n) => n + 1); }, () => setBad(id)); }, [want]);
   useEffect(() => { loadWorld().catch(() => setBad("welt")); }, []);
@@ -112,6 +121,7 @@ export function MapPage() {
   const hidden = (k: Kind) => LAYERS.some(([id, , kinds]) => off.has(id) && kinds.includes(k));
   const marks: Mark[] = useMemo(() => {
     if (!d) return []; const l: Mark[] = [], close = z >= DETAIL;
+    if (games) return (t?.stops ?? []).filter((s: Any) => !season || s.home || s.games.some((x: Any) => x.season === season)).map((s: Any): Mark => { const kind = toneOf(season ? { ...s, home: s.home && s.games.some((x: Any) => x.season === season), games: s.games.filter((x: Any) => x.season === season) } : s), n = s.games.filter((x: Any) => !season || x.season === season).length; return { id: `spiel:${s.key}`, kind, name: close && s.stadium ? s.stadium : s.city, lat: s.lat, lon: s.lon, rank: kind === "heim" ? (s.km ? 1 : 0) : s.km > 1500 ? 2 : kind === "spiel" ? 3 : 4, stop: s, note: s.stadium ? `${s.stadium}, ${s.city}` : s.city, count: n }; }).filter((m: Mark) => !season || m.stop.games.some((x: Any) => x.season === season));
     // Von weit oben steht eine ganze Stadt für ihre Orte.
     if (close) for (const m of mine) { if (hidden(m.kind) || (z < 10.4 && (RANK[m.kind] ?? 4) > 1 && m.id !== sel)) continue; l.push({ ...m, small: z < 11.4 && (RANK[m.kind] ?? 4) > 2 }); }
     else if (!off.has("meine")) { const by = new Map<string, Mark[]>(); for (const m of mine) if (LAYERS[0]![2].includes(m.kind) && (m.kind !== "flughafen" || z > 5)) { const k = [...by.keys()].find((x) => km(by.get(x)![0]!, m) < 60) ?? m.id; by.set(k, [...(by.get(k) ?? []), m]); } for (const [k, x] of by) { const f = [...x].sort((a, b) => a.rank - b.rank)[0]!; l.push(x.length === 1 ? f : { id: `stadt:${k}`, kind: "stadt", name: x.some((m) => m.kind === "wohnung") ? "Zuhause" : x.some((m) => m.id === "eltern") ? "Heimat" : f.name, lat: f.lat, lon: f.lon, rank: 0, count: x.length }); } }
@@ -122,36 +132,40 @@ export function MapPage() {
     }
     if (!off.has("zuhaben") && close) { const c = d.city, r = c && regionOf(c.region); if (r && near.includes(c.region)) for (const p of d.market.filter((x: Any) => !x.dest)) l.push({ id: `angebot:${p.id}`, kind: "zuhaben", name: money(p.price), ...settle(r, { lat: r.f.c[0], lon: r.f.c[1] }, [Math.max(0, Math.min(p.km, 16) - 2), Math.min(p.km, 16) + 2], p.seed), rank: 4, offer: p }); }
     return l;
-  }, [d, mine, z, off, near, sel, loaded]);
+  }, [d, t, games, season, mine, z, off, near, sel, loaded]);
+  const legs = useMemo<Leg[]>(() => { if (!games || !t) return NONE; if (!season) return t.legs; const at = new Set(t.stops.filter((s: Any) => s.games.some((x: Any) => x.season === season)).map((s: Any) => `${s.lat},${s.lon}`)); return t.legs.filter((l: Leg) => at.has(l.a.join()) && at.has(l.b.join())); }, [t, games, season]);
   const all = useMemo(() => [...mine, ...marks.filter((m) => !m.pin && m.kind !== "stadt" && m.kind !== "reise")], [mine, marks]), hits = useMemo(() => (d ? find(q, all, d.dests) : []), [q, all, d]);
   const show = (id: string, lat: number, lon: number, to: number) => { setSel(id); handle.current?.fly(lat, lon, to); if (matchMedia("(max-width: 1023px)").matches) scrollTo({ top: 0, behavior: "smooth" }); };
   const dest = (id: string) => { const x = d.dests.find((y: Any) => y.id === id); if (x) show(`ziel:${id}`, x.lat, x.lon, REGIONS[x.region] ? Math.max(9, Math.min(12, (innerWidth < 1024 ? 8.4 : 9) - Math.log2((REGIONS[x.region]![5] - REGIONS[x.region]![3])))) : 7); };
   // Aufruf von anderen Seiten: ?z=malediven zeigt ein Reiseziel, ?o=wohnung einen Ort.
   const aim = `${query.get("z") ?? ""}|${query.get("o") ?? ""}`; useEffect(() => { if (!d) return; const [x, o] = aim.split("|"); if (x) dest(x); else if (o) { const m = mine.find((y) => y.id === o); if (m) show(o, m.lat, m.lon, 14); } }, [aim, !!d]);
   const onView = useCallback((v: number, n: string[]) => { setZ(Math.round(v * 4) / 4); setNear((o) => (o.join() === n.join() ? o : n)); }, []);
+  // Spiele zeigt man von oben: erst mal der ganze Kontinent.
+  const was = useRef(false); useEffect(() => { if (games && t?.home) { setSel(""); handle.current?.fly(t.home.lat, t.home.lon, innerWidth < 1024 ? 3.7 : 4.4); } else if (was.current && !games) { setSel(""); if (d?.city) handle.current?.fly(d.city.lat, d.city.lon, 11.4); } was.current = games; }, [games, !!t, !!d]);
   if (!d) return <Loading />;
+  const stop = (key: string) => { const s = t?.stops.find((x: Any) => x.key === key); if (s) show(`spiel:${key}`, s.lat, s.lon, Math.max(4.6, Math.min(9, 13 - Math.log2(Math.max(s.km, 20) / 6)))); };
   const pick = (m: Mark) => { if (placing) return; if (m.kind === "stadt") { const l = mine.filter((x) => km(x, m) < 60 && LAYERS[0]![2].includes(x.kind) && x.kind !== "flughafen"), wide = Math.max(...l.map((x) => km(x, l[0]!)), 4); handle.current?.fly(l.reduce((s, x) => s + x.lat, 0) / l.length, l.reduce((s, x) => s + x.lon, 0) / l.length, Math.max(10.4, Math.min(12.4, 15 - Math.log2(wide * 1.1)))); setSel(""); return; } if (m.kind === "reise") return dest(m.dest.id); setSel(m.id); };
   const tap = (lat: number, lon: number) => { if (!placing) return setSel(""); const p = placing; setPlacing(null); if (p === "neu") setEdit({ kind: "eigen", name: "", note: "", lat, lon }); else void g.run("place.save", { key: p.key, kind: p.kind, name: p.name, note: p.note, lat, lon }, { ok: `${p.name} liegt jetzt hier.` }); };
   const cur = marks.find((m) => m.id === sel) ?? mine.find((m) => m.id === sel) ?? (sel.startsWith("ziel:") ? (() => { const x = d.dests.find((y: Any) => `ziel:${y.id}` === sel); return x && ({ id: sel, kind: "reise", name: x.name, lat: x.lat, lon: x.lon, rank: 0, dest: x } as Mark); })() : null), go = (m: { id: string; lat: number; lon: number }, to = 14.5) => show(m.id, m.lat, m.lon, to);
   return <div className="lg:grid lg:h-[calc(100dvh-9.500rem)] lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-4">
     <h1 className="sr-only">Karte</h1>
     <section aria-label="Karte" className="relative h-[62dvh] min-h-[360px] overflow-hidden rounded-xl border border-edge bg-[#0f2231] lg:h-auto">
-      <Canvas marks={marks} sel={sel} placing={!!placing} onPick={pick} onTap={tap} onView={onView} handle={handle} start={start} />
+      <Canvas marks={marks} legs={legs} sel={sel} placing={!!placing} onPick={pick} onTap={tap} onView={onView} handle={handle} start={start} />
       <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-col gap-2">
         {placing ? <div role="status" className="pointer-events-auto flex items-center gap-3 rounded-lg border border-lamp bg-panel px-3.5 py-2.5 shadow-lg shadow-black/40"><span className="min-w-0 flex-1"><b>{placing === "neu" ? "Wo liegt der Ort?" : `Wohin mit „${placing.name}“?`}</b> <span className="text-soft">Tipp auf die Karte.</span></span><Btn small onClick={() => setPlacing(null)}>Abbrechen</Btn></div> : <>
           <div className="pointer-events-auto relative w-full max-w-md"><Search size={16} className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-mute" /><input type="search" aria-label="Ort suchen" placeholder="Ort, Stadt oder Reiseziel suchen" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { const h = hits[0]; setQ(""); if (h.id.startsWith("ziel:")) dest(h.id.slice(5)); else show(h.mark ?? "", h.lat, h.lon, h.z); } if (e.key === "Escape") setQ(""); }} className="field !bg-panel !pl-9 shadow-lg shadow-black/40" />
             {q.trim().length > 1 && <ul aria-label="Treffer" className="absolute inset-x-0 top-full mt-1 max-h-[46dvh] overflow-y-auto rounded-lg border border-edge bg-panel py-1 shadow-xl shadow-black/50">{hits.map((h) => <li key={h.id}><button type="button" onClick={() => { setQ(""); if (h.id.startsWith("ziel:")) dest(h.id.slice(5)); else show(h.mark ?? "", h.lat, h.lon, h.z); }} className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left hover:bg-raised"><span className="truncate font-semibold">{h.name}</span><span className="shrink-0 text-[12.5px] text-mute">{h.sub}</span></button></li>)}{!hits.length && <li className="px-3 py-2 text-mute">Nichts gefunden.</li>}</ul>}</div>
-          <div role="group" aria-label="Was die Karte zeigt" className="pointer-events-auto flex max-w-full gap-1.5 self-start overflow-x-auto pb-1">{LAYERS.map(([id, label]) => <button key={id} type="button" aria-pressed={!off.has(id)} onClick={() => setOff((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; })} className={cx("rounded-full border px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap shadow shadow-black/40", off.has(id) ? "border-line bg-panel/90 text-mute hover:text-ink" : "border-edge bg-raised text-ink")}>{label}</button>)}</div>
+          <div role="group" aria-label="Was die Karte zeigt" className="pointer-events-auto flex max-w-full gap-1.5 self-start overflow-x-auto pb-1"><div className="shrink-0 rounded-md whitespace-nowrap shadow shadow-black/40"><Seg label="Was willst du sehen?" value={games ? "spiele" : "orte"} onChange={(v) => g.go(v === "spiele" ? "karte?v=spiele" : "karte")} options={[["orte", "Orte"], ["spiele", "Spiele"]]} /></div>{games && t && [["", "Alle"], ...t.seasons.map((s: Any) => [s.label, s.label])].map(([id, label]) => <button key={id} type="button" aria-pressed={season === id} onClick={() => { setSeason(id!); setSel(""); }} className={cx("rounded-full border px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap shadow shadow-black/40", season === id ? "border-edge bg-raised text-ink" : "border-line bg-panel/90 text-mute hover:text-ink")}>{label}</button>)}{!games && LAYERS.map(([id, label]) => <button key={id} type="button" aria-pressed={!off.has(id)} onClick={() => setOff((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; })} className={cx("rounded-full border px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap shadow shadow-black/40", off.has(id) ? "border-line bg-panel/90 text-mute hover:text-ink" : "border-edge bg-raised text-ink")}>{label}</button>)}</div>
         </>}
       </div>
       <div className="absolute right-3 bottom-7 z-30 flex flex-col gap-2"><div className="flex flex-col overflow-hidden rounded-lg border border-edge bg-panel shadow-lg shadow-black/40">{([["Näher ran", Plus, 1], ["Weiter weg", Minus, -1]] as const).map(([l, I, n]) => <button key={l} type="button" aria-label={l} title={l} onClick={() => handle.current?.zoom(n)} className="grid size-10 place-items-center hover:bg-raised"><I size={18} /></button>)}</div>
-        <button type="button" aria-label="Zu dir nach Hause" title="Zu dir nach Hause" disabled={!home} onClick={() => { const h = mine.find((m) => m.kind === "wohnung"); if (h) go(h, 13); else if (home) show("", home.lat, home.lon, 12); }} className="grid size-10 place-items-center rounded-lg border border-edge bg-panel shadow-lg shadow-black/40 enabled:hover:bg-raised disabled:opacity-40"><LocateFixed size={18} /></button>
-        <button type="button" aria-label="Eigenen Ort eintragen" title="Eigenen Ort eintragen" onClick={() => { setPlacing("neu"); setSel(""); }} className="grid size-10 place-items-center rounded-lg border border-lamp bg-lamp text-[#14181d] shadow-lg shadow-black/40 hover:brightness-110"><MapPin size={18} /></button></div>
+        <button type="button" aria-label="Zu dir nach Hause" title="Zu dir nach Hause" disabled={!home} onClick={() => { if (games && t?.home) { setSel(""); return handle.current?.fly(t.home.lat, t.home.lon, innerWidth < 1024 ? 3.7 : 4.4); } const h = mine.find((m) => m.kind === "wohnung"); if (h) go(h, 13); else if (home) show("", home.lat, home.lon, 12); }} className="grid size-10 place-items-center rounded-lg border border-edge bg-panel shadow-lg shadow-black/40 enabled:hover:bg-raised disabled:opacity-40"><LocateFixed size={18} /></button>
+        {!games && <button type="button" aria-label="Eigenen Ort eintragen" title="Eigenen Ort eintragen" onClick={() => { setPlacing("neu"); setSel(""); }} className="grid size-10 place-items-center rounded-lg border border-lamp bg-lamp text-[#14181d] shadow-lg shadow-black/40 hover:brightness-110"><MapPin size={18} /></button>}</div>
       <p className="absolute right-0 bottom-0 z-10 rounded-tl bg-[#12181f]/85 px-2 py-0.5 text-[11px] text-mute">© OpenStreetMap-Mitwirkende, Overture Maps Foundation, Natural Earth</p>
       {bad && <p role="alert" className="absolute bottom-8 left-3 z-30 rounded-lg border border-warn/50 bg-panel px-3 py-2 text-[13px]">Ein Kartenteil lädt gerade nicht. <button type="button" className="font-semibold text-lamp hover:underline" onClick={() => { setBad(""); (bad === "welt" ? loadWorld() : loadRegion(bad)).then(() => setLoaded((n) => n + 1), () => setBad(bad)); }}>Nochmal versuchen</button></p>}
     </section>
     <div ref={panel} className="mt-4 min-h-0 lg:mt-0 lg:overflow-y-auto">
-      {cur ? <Card key={cur.id} m={cur} d={d} home={home} mine={mine} close={() => setSel("")} go={go} dest={dest} move={() => { setPlacing(cur.pin); if (matchMedia("(max-width: 1023px)").matches) scrollTo({ top: 0, behavior: "smooth" }); }} edit={() => setEdit({ ...cur.pin, lat: undefined, lon: undefined })} hotel={(s) => { const m = marks.find((x) => x.id === s); setSel(s); if (m) handle.current?.fly(m.lat, m.lon, 12.6); }} />
+      {cur?.stop ? <StopCard key={cur.id} s={cur.stop} d={t} way={t?.home ? way(t.home, cur) : ""} close={() => setSel("")} /> : games ? (t ? <Trips d={t} season={season} pick={stop} /> : <Loading />) : cur ? <Card key={cur.id} m={cur} d={d} home={home} mine={mine} close={() => setSel("")} go={go} dest={dest} move={() => { setPlacing(cur.pin); if (matchMedia("(max-width: 1023px)").matches) scrollTo({ top: 0, behavior: "smooth" }); }} edit={() => setEdit({ ...cur.pin, lat: undefined, lon: undefined })} hotel={(s) => { const m = marks.find((x) => x.id === s); setSel(s); if (m) handle.current?.fly(m.lat, m.lon, 12.6); }} />
         : <Places d={d} mine={mine} home={home} go={go} dest={dest} />}
     </div>
     {edit && <PlaceForm p={edit} onClose={() => setEdit(null)} onSaved={(k) => { setEdit(null); setSel(k); }} />}

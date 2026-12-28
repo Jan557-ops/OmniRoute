@@ -24,6 +24,9 @@ import { activeAgent, activeDeals, assets, INSURANCES } from "./engine/finance.t
 import { fairValue, formOf } from "./engine/market.ts";
 import { national, nationalScore, windowKey, WINDOWS } from "./engine/national.ts";
 import { mapView } from "./engine/places.ts";
+import { cityNames, cityOf, travelView } from "./engine/travel.ts";
+import { type DrawItem, drawsOf } from "./engine/draws.ts";
+import { kindOf, lookFor, type LookSettings, weekGame } from "../shared/looks.ts";
 import { cabinet } from "./engine/jerseys.ts";
 import { momentCard } from "./engine/moments.ts";
 import { sameTitle, seasonReview } from "./engine/season.ts";
@@ -61,11 +64,21 @@ function nextGame(c: Ctx, id?: string) {
   const m = c.one(`SELECT m.id, m.opponent, m.date, m.venue, m.venue_open, m.round, m.team, m.derby, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='planned' AND m.date>=? ${id ? "AND m.id=?" : ""} ORDER BY m.date LIMIT 1`, c.date, ...(id ? [id] : []));
   return m ? { ...m, missed: !!hurtOn(c, m.date), big: weight(m.comp, m.type, m.round), days: diffDays(c.date, m.date) } : null;
 }
+/** Auslosungen mit Wappen. Der Hintergrund der Ziehung gehört zum Wettbewerb. */
+function draws(c: Ctx, only?: "open") {
+  const map = oppClubs(c), type = (n: string) => c.one("SELECT type FROM competition WHERE career_id=? AND name=?", n)?.type ?? "cup", s = c.career.settings?.looks as LookSettings | undefined;
+  return drawsOf(c, only).map((d) => ({ id: d.id, competition: d.competition, type: type(d.competition), round: d.round, date: d.date, seen: !!d.seen, look: lookFor({ ...s, mode: "auto" }, kindOf(d.competition, type(d.competition))), items: (d.items as DrawItem[]).map((x) => { const m = x.match_id ? c.one("SELECT id, date, status, gf, ga FROM match WHERE career_id=? AND id=?", x.match_id) : undefined; return { ...x, match_id: m?.id ?? null, date: m?.date ?? null, status: m?.status ?? null, gf: m?.gf ?? null, ga: m?.ga ?? null, opp: map[x.opponent.toLowerCase()] ?? null }; }) }));
+}
+/** Welcher Hintergrund diese Woche dran ist. */
+function look(c: Ctx) {
+  const l = c.all("SELECT m.date, m.team, k.name comp, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.date BETWEEN ? AND ? AND (m.status='planned' OR m.date=?)", c.date, addDays(c.date, 6), c.date), m = weekGame(c.date, l as unknown as { date: string; team: string; comp: string; type: string }[]), kind = m ? kindOf(m.comp, m.type, m.team) : "frei";
+  return { kind, value: lookFor(c.career.settings?.looks, kind) };
+}
 function shell(c: Ctx) {
   const club = c.club(), me = c.self(), h = hurtNow(c);
   return {
     id: c.id, name: c.career.name, mode: c.career.mode, date: c.date, person: { id: me.id, name: me.name }, club: clubMini(club) ?? null, accent: c.career.settings?.accent ?? club?.color1 ?? null, season: { id: c.season.id, label: c.season.label, end: c.season.end_date, over: c.date >= c.season.end_date },
-    next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c), claims: claims(c), final: ((f) => (f ? nextGame(c, f.id) : null))(nextFinal(c)), injury: h ? { name: h.name, since: h.since, until: h.until, days: daysLeft(c, h) } : null,
+    look: look(c), draw: draws(c, "open").at(-1) ?? null, next: nextGame(c), played: c.one("SELECT id, opponent, gf, ga, pens FROM match WHERE career_id=? AND status='played' AND date=? LIMIT 1", c.date) ?? null, pause: ["vacation", "trip"].includes(schedule(c, c.date, 1)[0]!.kind), popups: popups(c), moment: openMoment(c), claims: claims(c), final: ((f) => (f ? nextGame(c, f.id) : null))(nextFinal(c)), injury: h ? { name: h.name, since: h.since, until: h.until, days: daysLeft(c, h) } : null,
     counts: {
       alerts: count(c, "SELECT COUNT(*) n FROM alert WHERE career_id=? AND seen=0"),
       story: count(c, "SELECT COUNT(*) n FROM event_instance WHERE career_id=? AND status='open'"), news: count(c, "SELECT COUNT(*) n FROM news WHERE career_id=? AND is_read=0"), messages: count(c, "SELECT COUNT(*) n FROM message WHERE career_id=? AND direction='in' AND is_read=0"),
@@ -81,7 +94,7 @@ function dashboard(c: Ctx) {
   const mvs = c.all("SELECT date, value FROM metric WHERE career_id=? AND name='market_value' ORDER BY date DESC LIMIT 24").reverse();
   return {
     profile: p ? { ...p, age: c.age() } : null, age: c.age(), state: st, contract: contract ? { ...contract, club: c.one("SELECT name FROM club WHERE career_id=? AND id=?", contract.club_id)?.name, months: monthsBetween(c.date, contract.end_date) } : null,
-    next: withClub(map, c.all(`${MATCH} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 4`, c.date)), overdue: c.all(`${MATCH} AND m.status='planned' AND m.season_id=? AND m.date<? ORDER BY m.date`, c.season.id, c.date), last: withClub(map, played.slice(0, 5)), form: formOf(c),
+    next: withClub(map, c.all(`${MATCH} AND m.status='planned' AND m.date>=? ORDER BY m.date LIMIT 4`, c.date)).map((m) => ({ ...m, city: cityOf(m) })), overdue: c.all(`${MATCH} AND m.status='planned' AND m.season_id=? AND m.date<? ORDER BY m.date`, c.season.id, c.date), last: withClub(map, played.slice(0, 5)), form: formOf(c),
     formCurve: played.filter((m) => m.rating != null || mode === "coach").slice(0, 12).reverse().map((m) => ({ date: m.date, opponent: m.opponent, rating: m.rating, gf: m.gf, ga: m.ga, points: m.gf > m.ga ? 3 : m.gf === m.ga ? 1 : 0 })),
     totals: aggregate(season as any, mode, base as any), rank: coach.currentRank(c), standing: (own < 0 ? standing.slice(0, 5) : standing.slice(Math.max(0, own - 2), Math.max(5, own + 3))).map((s) => ({ ...s, own: s === standing[own] })), leagueName: c.one("SELECT name FROM competition WHERE career_id=? AND id=?", c.season.league_id)?.name ?? null,
     marketValue: mvs, assets: a, goals: c.career.goals, tasks: c.all("SELECT * FROM task WHERE career_id=? AND status='open' ORDER BY due IS NULL, due, rowid LIMIT 12"), news: c.all("SELECT * FROM news WHERE career_id=? ORDER BY date DESC, importance DESC, rowid DESC LIMIT 6"),
@@ -105,7 +118,7 @@ function matchday(c: Ctx) {
     competitions: c.all("SELECT id,name,type FROM competition WHERE career_id=? ORDER BY type='league' DESC, name"), league: c.one("SELECT id,name FROM competition WHERE career_id=? AND id=?", c.season.league_id) ?? null,
     clubs: c.all("SELECT name, league_id FROM club WHERE career_id=? ORDER BY name"), standing: c.all("SELECT * FROM standing WHERE career_id=? AND season_id=? AND competition_id=? ORDER BY rank", c.season.id, c.season.league_id), season: { label: c.season.label, start: c.season.start_date, end: c.season.end_date }, date: c.date,
     squad: c.isPlayer ? [] : coach.squad(c).map((p) => ({ id: p.id, name: p.name, position: p.position, overall: p.overall, injury_until: p.injury_until })), lastLineup: last ? c.all("SELECT person_id, started, minutes, slot FROM match_player WHERE career_id=? AND match_id=?", last.id) : [],
-    tactics: c.isPlayer ? [] : c.all("SELECT id,name,formation,main FROM tactic WHERE career_id=? ORDER BY main DESC"), national: national(c)?.country ?? null, contract: c.contract() ?? null, hurt: hurtSpans(c),
+    tactics: c.isPlayer ? [] : c.all("SELECT id,name,formation,main FROM tactic WHERE career_id=? ORDER BY main DESC"), national: national(c)?.country ?? null, contract: c.contract() ?? null, hurt: hurtSpans(c), draws: draws(c), cities: cityNames,
   };
 }
 function statistics(c: Ctx) {
@@ -238,10 +251,10 @@ function tactics(c: Ctx) {
 function saves(c: Ctx) {
   return { checkpoints: c.store.all("SELECT id,name,kind,game_date,created_at,bytes FROM checkpoint WHERE career_id=? ORDER BY created_at DESC, rowid DESC", c.id), actions: c.store.all("SELECT id,created_at,date_before,date_after,command,label,(SELECT COUNT(*) FROM change_log l WHERE l.career_id=a.career_id AND l.action_id=a.id) changes FROM action a WHERE career_id=? AND command<>'time.keep' ORDER BY id DESC LIMIT 250", c.id), date: c.date };
 }
-const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, home: origin(c), notes: c.career.settings?.notes ?? "", overrides: c.career.settings?.realism ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
+const settings = (c: Ctx) => ({ career: { name: c.career.name, difficulty: c.career.difficulty, realism: c.career.realism, event_frequency: c.career.event_frequency, goals: c.career.goals, accent: c.career.settings?.accent ?? null, home: origin(c), notes: c.career.settings?.notes ?? "", overrides: c.career.settings?.realism ?? {}, looks: c.career.settings?.looks ?? {} }, defaults: REALISM[c.career.realism as RealismLevel] as RealismConfig, effective: c.cfg, person: c.self(), profile: c.profile() ?? null, contract: c.contract() ?? null, clubs: c.all("SELECT cl.*, l.name league FROM club cl LEFT JOIN competition l ON l.id=cl.league_id WHERE cl.career_id=? ORDER BY cl.name"), competitions: c.all("SELECT * FROM competition WHERE career_id=? ORDER BY type, name"), club: clubMini(c.club()) ?? null, baseline: c.all("SELECT * FROM baseline_stat WHERE career_id=? ORDER BY season_label"), people: c.people("coach", "teammate", "agent", "family", "friend", "journalist", "board", "national_coach", "staff"), date: c.date, infoLabels: INFO_CLASS_LABEL });
 const ai = (c: Ctx) => ({ roles: AI_ROLES, suggestions: c.all("SELECT * FROM ai_suggestion WHERE career_id=? ORDER BY status='open' DESC, date DESC, rowid DESC LIMIT 60"), config: aiState(c.store) });
 
-export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, team: teamView, back: backView, map: mapView, board, club: clubView, tactics, saves, settings, ai };
+export const VIEWS: Record<string, (c: Ctx) => unknown> = { shell, alerts, cabinet, dashboard, matchday, statistics, transfers, story: storyView, news: newsView, phone, interviews, finance, lifestyle, web: webView, sponsors, relationships, national: nationalView, chronicle, season: seasonView, squad: squadView, team: teamView, back: backView, map: mapView, travel: travelView, board, club: clubView, tactics, saves, settings, ai };
 export function view(store: Store, careerId: string, name: string) {
   if (!Object.hasOwn(VIEWS, name)) throw new UserError("Unbekannte Ansicht");
   return VIEWS[name]!(new Ctx(store, careerId));

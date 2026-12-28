@@ -19,6 +19,9 @@ import { fixtureNews } from "./engine/fixtures.ts";
 import { takeJersey } from "./engine/jerseys.ts";
 import { placeSchema, removePlace, resetPlace, savePlace } from "./engine/places.ts";
 import { numbersSchema, seasonNumbers } from "./engine/numbers.ts";
+import { addDraw, dateDraw, drawSchema, dropDraw, seeDraw } from "./engine/draws.ts";
+import { isLook, KINDS } from "../shared/looks.ts";
+import { setSpot, spotSchema } from "./engine/travel.ts";
 import { competitionId, loadSchedule, planMatch, reportFit, reportInjury, resetMatch, saveMatch, updateFixture } from "./engine/matches.ts";
 import { answerMoment } from "./engine/moments.ts";
 import { publish, userPost } from "./engine/media.ts";
@@ -43,7 +46,8 @@ const terms = z.object({ wage: eur, years: z.number().int().min(1).max(6), signi
 interface Def<S extends z.ZodType = z.ZodType> { schema: S; label: (i: z.output<S>, ctx: Ctx) => string; run: (ctx: Ctx, i: z.output<S>) => unknown; checkpoint?: string; quiet?: boolean }
 const def = <S extends z.ZodType>(schema: S, label: Def<S>["label"], run: Def<S>["run"], o: Pick<Def, "checkpoint" | "quiet"> = {}): Def => ({ schema, label: label as any, run: run as any, ...o });
 const none = z.object({}).default({});
-const fixtureInput = matchInput.pick({ date: true, competition: true, opponent: true, venue: true, team: true, round: true, derby: true });
+const look = z.string().refine(isLook, "Diesen Hintergrund gibt es nicht.");
+const fixtureInput = matchInput.pick({ date: true, competition: true, opponent: true, venue: true, team: true, round: true, derby: true, city: true });
 const mateInput = z.object({ name: text(80, 2), position: z.enum(POSITIONS).nullish(), overall: z.number().int().min(30).max(99).nullish(), shirt_number: z.number().int().min(1).max(99).nullish(), nationality: z.string().max(60).nullish(), age: z.number().int().min(14).max(50).nullish(), lineup: z.enum(PLACES).nullish() });
 const only = (ctx: Ctx, mode: string) => { if (ctx.career.mode !== mode) throw new UserError(mode === "coach" ? "Dieses Modul gehört zur Trainerkarriere." : "Dieses Modul gehört zur Spielerkarriere."); };
 
@@ -55,10 +59,15 @@ export const COMMANDS: Record<string, Def> = {
   "time.to": def(z.object({ date }), (i) => `Datum auf ${fmtDate(i.date)} gesetzt`, (c, i) => advanceTo(c, i.date)),
   "season.close": def(z.object({ final_rank: z.number().int().min(1).max(40).nullish(), titles: z.array(text(80)).max(10).default([]), awards: z.array(text(80)).max(20).default([]), next_start: date, next_league_id: id.nullish() }), (_i, c) => `Saisonwechsel nach ${c.season.label}`, (c, i) => closeSeason(c, i), { checkpoint: "Vor Saisonwechsel" }),
   /* Spieltage */
-  "match.plan": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true }), (i) => `Spiel geplant: ${i.opponent}`, (c, i) => { c.closeTasks("first-fixture"); const m = planMatch(c, i); fixtureNews(c, [m.id]); return { id: m.id }; }),
-  "match.update": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true }).extend({ id }), (i) => `Termin geändert: ${i.opponent}`, (c, i) => ({ id: updateFixture(c, i).id })),
+  "match.plan": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true, city: true }), (i) => `Spiel geplant: ${i.opponent}`, (c, i) => { c.closeTasks("first-fixture"); const m = planMatch(c, i); fixtureNews(c, [m.id]); return { id: m.id }; }),
+  "match.update": def(matchInput.pick({ date: true, competition: true, competition_type: true, opponent: true, venue: true, team: true, round: true, derby: true, city: true }).extend({ id }), (i) => `Termin geändert: ${i.opponent}`, (c, i) => ({ id: updateFixture(c, i).id })),
   "match.save": def(matchInput, (i) => `Spieltag ${i.id ? "gespeichert" : "erfasst"}: ${i.opponent} ${i.gf}:${i.ga}`, (c, i) => { if (i.date > c.date) advanceTo(c, i.date); c.closeTasks("first-fixture"); return { id: saveMatch(c, i).id }; }),
   "schedule.load": def(z.object({ season_id: id }), () => "Echten Spielplan geladen", (c, i) => loadSchedule(c, i.season_id)),
+  "match.place": def(spotSchema, () => "Spielort eingetragen", (c, i) => setSpot(c, i)),
+  "draw.add": def(drawSchema, (i) => `Auslosung: ${i.competition}`, (c, i) => { c.closeTasks("first-fixture"); return { id: addDraw(c, i) }; }),
+  "draw.seen": def(z.object({ id }), () => "Auslosung angesehen", (c, i) => seeDraw(c, i.id), { quiet: true }),
+  "draw.date": def(z.object({ id, index: z.number().int().min(0).max(40), date }), () => "Termin zur Auslosung eingetragen", (c, i) => dateDraw(c, i)),
+  "draw.remove": def(z.object({ id, games: z.boolean().default(false) }), () => "Auslosung gelöscht", (c, i) => dropDraw(c, i.id, i.games)),
   "match.reset": def(z.object({ id, keep: z.boolean().default(true) }), (_i) => "Spieltag zurückgesetzt", (c, i) => resetMatch(c, i.id, i.keep)),
   "match.plan_tactic": def(z.object({ match_id: id, tactic_id: id.nullish(), approach: text(60), focus: z.string().max(400).nullish(), lineup: z.array(id).max(11).default([]) }), () => "Matchplan gespeichert", (c, i) => { only(c, "coach"); c.get("match", i.match_id); const e = c.one("SELECT id FROM match_plan WHERE career_id=? AND match_id=?", i.match_id), d = { tactic_id: i.tactic_id ?? null, approach: i.approach, focus: i.focus ?? null, lineup: i.lineup }; if (e) c.save("match_plan", e.id, d); else c.add("match_plan", { match_id: i.match_id, ...d }); }),
   "standing.save": def(z.object({ competition_id: id, rows: z.array(z.object({ team: text(80), rank: z.number().int().min(1).max(60), played: z.number().int().min(0).default(0), won: z.number().int().min(0).default(0), drawn: z.number().int().min(0).default(0), lost: z.number().int().min(0).default(0), gf: z.number().int().min(0).default(0), ga: z.number().int().min(0).default(0), points: z.number().int().min(-20).default(0) })).max(60) }), () => "Tabelle aktualisiert", (c, i) => { c.get("competition", i.competition_id); c.store.run("DELETE FROM standing WHERE career_id=? AND season_id=? AND competition_id=?", c.id, c.season.id, i.competition_id); for (const r of i.rows) c.add("standing", { ...r, season_id: c.season.id, competition_id: i.competition_id, updated: c.date }); crown(c); }),
@@ -188,10 +197,12 @@ export const COMMANDS: Record<string, Def> = {
     c.save("player_profile", p.id, { position: next.position, shirt_number: next.shirt_number, overall: next.overall, potential: next.potential, squad_role: next.squad_role, market_value: mv, mv_source: src, mv_anchor: mv ? anchorFor(c, next, mv) : 1 });
     if (mv) { c.metric("market_value", mv); c.closeTasks("profile"); } if (next.overall) c.metric("overall", next.overall);
   }),
-  "career.settings": def(z.object({ name: text(80, 2).optional(), difficulty: z.enum(DIFFICULTIES).optional(), realism: z.enum(REALISM_LEVELS).optional(), event_frequency: z.enum(FREQUENCIES).optional(), overrides: z.record(z.string(), z.number()).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullish(), home: z.string().trim().max(80).nullish(), notes: z.string().trim().max(800).nullish() }), () => "Einstellungen geändert", (c, i) => {
+  "career.settings": def(z.object({ name: text(80, 2).optional(), difficulty: z.enum(DIFFICULTIES).optional(), realism: z.enum(REALISM_LEVELS).optional(), event_frequency: z.enum(FREQUENCIES).optional(), overrides: z.record(z.string(), z.number()).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullish(), home: z.string().trim().max(80).nullish(), notes: z.string().trim().max(800).nullish(),
+    looks: z.object({ mode: z.enum(["auto", "fest"]).optional(), fest: look.optional(), by: z.partialRecord(z.enum(KINDS), look).optional() }).nullish() }), () => "Einstellungen geändert", (c, i) => {
     const s = { ...c.career.settings };
     if (i.overrides) { const o: Record<string, number> = {}; for (const f of REALISM_FIELDS) { const v = i.overrides[f.key]; if (v !== undefined) { if (v < f.min || v > f.max) throw new UserError(`${f.label}: erlaubt sind ${f.min} bis ${f.max}.`); o[f.key] = v; } } s.realism = o; }
     if (i.accent !== undefined) s.accent = i.accent;
+    if (i.looks !== undefined) s.looks = i.looks && { ...s.looks, ...i.looks, by: { ...s.looks?.by, ...i.looks.by } };
     if (i.home !== undefined) s.home = i.home || null; if (i.notes !== undefined) s.notes = i.notes || null;
     c.setCareer({ ...(i.name ? { name: i.name } : {}), ...(i.difficulty ? { difficulty: i.difficulty } : {}), ...(i.realism ? { realism: i.realism } : {}), ...(i.event_frequency ? { event_frequency: i.event_frequency } : {}), settings: s });
   }),

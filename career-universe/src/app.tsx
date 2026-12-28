@@ -4,6 +4,7 @@ import { addDays, fmtDate, fmtLong } from "../shared/dates.ts";
 import { GameProvider, nav, ToastHost, useGame, useRoute, useView, type Any } from "./api.tsx";
 import { accentOf, Btn, Crest, cx, Loading, Modal } from "./ui.tsx";
 import { ClaimStrip, KIND, MatchStrip, Popups } from "./alerts.tsx";
+import { Backdrop, useLook } from "./looks.tsx";
 import { HurtStrip } from "./injury.tsx";
 import { status, saveNow } from "../web/backend.ts";
 import { StartPage } from "./pages/start.tsx";
@@ -18,6 +19,7 @@ const PAGES: Record<string, ReturnType<typeof page>> = {
   vitrine: page(() => import("./pages/cabinet.tsx"), "Cabinet"), meldungen: page(() => import("./pages/alerts.tsx"), "Alerts"),
   chronik: page(() => import("./pages/legacy.tsx"), "Legacy"), saison: page(() => import("./pages/season.tsx"), "Season"), sync: page(() => import("./pages/sync.tsx"), "Sync"), ki: page(() => import("./pages/ai.tsx"), "Ai"), spielstaende: page(() => import("./pages/saves.tsx"), "Saves"), einstellungen: page(() => import("./pages/settings.tsx"), "SettingsPage"),
 };
+const DrawShow = lazy(() => import("./draw.tsx").then((m) => ({ default: m.DrawShow })));
 type Item = [id: string, label: string, icon: typeof Bot, count?: string, only?: "player" | "coach"];
 const NAV: [string, Item[]][] = [
   ["Sport", [["dashboard", "Cockpit", LayoutDashboard], ["meldungen", "Meldungen", Bell, "alerts"], ["matchday", "Matchday Center", Swords], ["statistik", "Statistik", ChartNoAxesColumn], ["mannschaft", "Mannschaft", UsersRound, undefined, "player"], ["kader", "Kader", UsersRound, undefined, "coach"], ["taktik", "Taktik", ClipboardList, undefined, "coach"], ["nationalmannschaft", "Nationalmannschaft", Flag, undefined, "player"], ["transfers", "Transferzentrum", ArrowLeftRight, "offers"]]],
@@ -75,10 +77,12 @@ function Clock({ onPick }: { onPick: () => void }) {
 }
 function Frame() {
   const g = useGame(), r = useRoute(), [open, setOpen] = useState(false), [pick, setPick] = useState(false), P = PAGES[r.page] ?? PAGES.dashboard!, s = g.shell;
+  useLook(s.look.value);
   useEffect(() => { document.title = `${s.person.name} · Career Universe`; }, [s.person.name]);
   useEffect(() => { document.getElementById("inhalt")?.scrollTo(0, 0); window.scrollTo(0, 0); }, [r.page]);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[244px_minmax(0,1fr)]" style={{ "--club": accentOf(s.accent, s.club?.color2) } as CSSProperties}>
+      <Backdrop value={s.look.value} />
       <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-deep lg:flex"><a href="#start" onClick={(e) => { e.preventDefault(); nav("/"); }} className="block px-5 py-5"><Logo /></a><Sidebar current={PAGES[r.page] ? r.page : "dashboard"} onPick={() => {}} /></aside>
       {open && <div className="fade-in fixed inset-0 z-50 bg-black/60 lg:hidden" onClick={() => setOpen(false)}><div className="h-full w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-deep" onClick={(e) => e.stopPropagation()}><div className="flex items-center justify-between px-5 py-4"><a href="#start"><Logo /></a><button aria-label="Menü schließen" onClick={() => setOpen(false)}><X /></button></div><Sidebar current={r.page} onPick={() => setOpen(false)} /></div></div>}
       <div className="flex min-w-0 flex-col">
@@ -94,8 +98,8 @@ function Frame() {
         <HurtStrip /><ClaimStrip /><MatchStrip page={r.page} />
         <main id="inhalt" className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-3 py-5 sm:px-6"><Suspense fallback={<Loading />}><P key={r.page} /></Suspense></main>
       </div>
-      <Popups hold={g.busy} />
-      {g.digest && !s.popups.length && s.moment?.status !== "open" && <Modal title={`Das ist passiert (bis ${fmtDate(s.date)})`} onClose={g.closeDigest}><ul className="divide-y divide-line">{g.digest.map((f, i) => <li key={i}><button className="flex w-full items-baseline gap-3 py-2 text-left hover:text-lamp" onClick={() => { g.closeDigest(); if (f.link) g.go(f.link); }}><span className="w-24 shrink-0 text-[13px] text-mute">{KIND[f.kind] ?? "Karriere"}</span><span>{f.text}</span></button></li>)}</ul></Modal>}
+      {s.draw && !g.busy ? <Suspense fallback={null}><DrawShow key={s.draw.id} d={s.draw} onDone={() => g.run("draw.seen", { id: s.draw.id }, { quiet: true })} /></Suspense> : <Popups hold={g.busy} />}
+      {g.digest && !s.draw && !s.popups.length && s.moment?.status !== "open" && <Modal title={`Das ist passiert (bis ${fmtDate(s.date)})`} onClose={g.closeDigest}><ul className="divide-y divide-line">{g.digest.map((f, i) => <li key={i}><button className="flex w-full items-baseline gap-3 py-2 text-left hover:text-lamp" onClick={() => { g.closeDigest(); if (f.link) g.go(f.link); }}><span className="w-24 shrink-0 text-[13px] text-mute">{KIND[f.kind] ?? "Karriere"}</span><span>{f.text}</span></button></li>)}</ul></Modal>}
     </div>
   );
 }
