@@ -107,6 +107,8 @@ export function previewImport(kind: ImportKind, text: string): { fields: { key: 
   return { fields: defs.map(([key, label, type, required]) => ({ key, label, type, required })), rows, unmapped: headers.filter((h) => !used.has(h)) };
 }
 export const matchInput = z.object({
+  /** Ausgedachtes Ergebnis für eine frühere Saison: steht im Spielplan und in der Vitrine, zählt aber in keiner Statistik. */
+  made_up: z.boolean().optional(),
   id: z.string().optional(), date: z.string().refine(isIsoDate, "Ungültiges Datum"), competition: z.string().trim().min(2, "Wettbewerb fehlt").max(80), competition_type: z.enum(COMPETITION_TYPES).optional(), opponent: z.string().trim().min(2, "Gegner fehlt").max(80), venue: z.enum(["H", "A", "N"]), team: z.enum(["club", "national"]).default("club"), round: z.string().max(60).nullish(), derby: z.boolean().default(false),
   gf: z.number().int().min(0).max(40), ga: z.number().int().min(0).max(40), pens: z.string().max(10).nullish(), minutes: z.number().int().min(0).max(130).nullish(), started: z.boolean().nullish(), goals: z.number().int().min(0).max(20).nullish(), assists: z.number().int().min(0).max(20).nullish(), rating: z.number().min(1).max(10).nullish(),
   yellow: z.number().int().min(0).max(2).nullish(), red: z.number().int().min(0).max(1).nullish(), captain: z.boolean().default(false), motm: z.boolean().default(false), injury: z.string().max(80).nullish(), injury_days: z.number().int().min(1).max(500).nullish(), special: z.string().max(600).nullish(), table_rank: z.number().int().min(1).max(40).nullish(),

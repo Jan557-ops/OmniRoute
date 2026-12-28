@@ -11,7 +11,7 @@ import { clubPeople } from "./people.ts";
 import { processDay } from "./time.ts";
 
 export function seasonReview(ctx: Ctx, s: Row): Row {
-  const ms = ctx.all("SELECT m.*, c.name comp FROM match m JOIN competition c ON c.id=m.competition_id WHERE m.career_id=? AND m.season_id=? AND m.status='played' AND m.team='club' AND c.type<>'friendly' ORDER BY m.date", s.id);
+  const ms = ctx.all("SELECT m.*, c.name comp FROM match m JOIN competition c ON c.id=m.competition_id WHERE m.career_id=? AND m.season_id=? AND m.status='played' AND m.info_class<>'simulated' AND m.team='club' AND c.type<>'friendly' ORDER BY m.date", s.id);
   const base = ctx.all("SELECT * FROM baseline_stat WHERE career_id=? AND season_label=?", s.label), mode = ctx.career.mode, t = aggregate(ms as any, mode, base as any);
   const natl = aggregate(ctx.all("SELECT * FROM match WHERE career_id=? AND season_id=? AND status='played' AND team='national'", s.id) as any, "player");
   const comps = [...groupBy(ms as any[], (m) => m.comp)].map(([name, l]) => ({ name, ...aggregate(l, mode) }));

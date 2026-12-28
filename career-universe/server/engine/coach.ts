@@ -313,7 +313,7 @@ export function weaknesses(ctx: Ctx) {
 }
 export function opponentReport(ctx: Ctx, name: string) {
   const o = ctx.one("SELECT * FROM club WHERE career_id=? AND name=? COLLATE NOCASE", name), own = ctx.club(), cs = ctx.one("SELECT scouting FROM club_state WHERE career_id=? AND club_id=?", ctx.career.club_id);
-  const prev = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND opponent=? COLLATE NOCASE ORDER BY date DESC LIMIT 6", name), t = aggregate(prev as any, "coach");
+  const prev = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND info_class<>'simulated' AND opponent=? COLLATE NOCASE ORDER BY date DESC LIMIT 6", name), t = aggregate(prev as any, "coach");
   const diff = o && own ? own.level - o.level : null;
   const counter: Record<string, [string, string]> = {
     Ballbesitz: ["Umschaltspiel", "Mittelfeld verdichten, nach Ballgewinn sofort tief spielen."], Gegenpressing: ["Direktes Spiel", "Erste Pressinglinie mit langen Bällen überspielen, zweite Bälle sichern."], Umschaltspiel: ["Ballbesitz", "Restverteidigung mit drei Spielern absichern, Ballverluste im Zentrum vermeiden."],

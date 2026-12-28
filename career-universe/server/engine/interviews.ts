@@ -42,7 +42,7 @@ const WORD = ["null", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben",
 /** Alles, worauf sich Fragen stützen dürfen: nur eingetragene Daten. */
 function facts(ctx: Ctx, extra: Row = {}): Row {
   const c = ctx.contract(), club = ctx.club(), me = ctx.self();
-  const all = ctx.all("SELECT m.*, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='played' AND m.team='club' AND k.type<>'friendly' ORDER BY m.date DESC, m.rowid DESC"), run = all.slice(0, 40);
+  const all = ctx.all("SELECT m.*, k.type FROM match m JOIN competition k ON k.id=m.competition_id WHERE m.career_id=? AND m.status='played' AND m.info_class<>'simulated' AND m.team='club' AND k.type<>'friendly' ORDER BY m.date DESC, m.rowid DESC"), run = all.slice(0, 40);
   const until = (l: Row[], stop: (m: Row) => boolean) => { const i = l.findIndex(stop); return i < 0 ? l.length : i; }, mine = run.filter((m) => m.minutes > 0), lost = run[0] && run[0].gf < run[0].ga ? run.slice(1) : run;
   const season = aggregate(all.filter((m) => m.season_id === ctx.season.id) as any, ctx.career.mode, ctx.all("SELECT * FROM baseline_stat WHERE career_id=? AND season_label=?", ctx.season.label) as any);
   const prev = extra.opp ? all.find((m) => m.opponent.toLowerCase() === extra.opp.toLowerCase() && m.id !== extra.matchId) : undefined, next = ctx.one("SELECT opponent FROM match WHERE career_id=? AND status='planned' AND team='club' AND date>? ORDER BY date LIMIT 1", ctx.date);

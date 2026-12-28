@@ -73,7 +73,7 @@ function Shirts({ d, open, add }: { d: Any; open: string | null; add: string | n
           <div key={j.id} className="panel-in mx-auto max-w-md px-4 text-center" aria-live="polite">
             <div className="num text-soft">{fmtDate(j.game.date)}</div>
             <div className="wide mt-0.5 flex items-center justify-center gap-2.5 text-xl font-bold sm:text-2xl">{j.game.gf != null && <Outcome gf={j.game.gf} ga={j.game.ga} pens={j.game.pens} />}<span>{pair(j.game)}</span></div>
-            <div className="mt-1 text-soft">{stage(j.game)}{j.game.pens ? `, i. E. ${j.game.pens}` : ""}</div>
+            <div className="mt-1 text-soft">{stage(j.game)}{j.game.pens ? `, i. E. ${j.game.pens}` : ""}{j.game.made ? " · Ergebnis ausgedacht" : ""}</div>
             {j.game.gf == null && <button className="mt-1 font-semibold text-lamp underline-offset-4 hover:underline" onClick={() => g.go(`matchday?id=${j.game.id}`)}>Ergebnis nachtragen</button>}
             <div className="mt-1 font-medium">{j.kit === "away" ? "Auswärtstrikot" : "Heimtrikot"} von {j.team}</div>
             <div className="mt-0.5 text-[13px] text-mute">{j.kind === "swap" ? `Getauscht${j.who ? ` mit ${j.who}` : ""}` : "Dein eigenes"}, {money(j.price)}{g.player && j.game.minutes ? ` · ${j.game.goals} ${j.game.goals === 1 ? "Tor" : "Tore"}, ${j.game.assists} ${j.game.assists === 1 ? "Vorlage" : "Vorlagen"}${j.game.rating != null ? `, Note ${num(j.game.rating, 1)}` : ""}` : ""}</div>

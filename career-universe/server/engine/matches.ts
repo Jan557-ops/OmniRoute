@@ -103,9 +103,11 @@ function validate(ctx: Ctx, i: Row, m?: Row): Row {
 export function saveMatch(ctx: Ctx, input: Row): Row {
   const i = absent(ctx, input);
   const existing = i.id ? ctx.get("match", i.id, "Begegnung") : undefined, s = validate(ctx, i, existing);
+  if (i.made_up && s.id === ctx.season.id) throw new UserError("Ausgedachte Ergebnisse gibt es nur für frühere Saisons.");
+  if (s.id !== ctx.season.id) coverSeason(ctx, s);
   if (existing?.status === "played") return editMatch(ctx, existing, i);
   if (!existing && ctx.one("SELECT id FROM match WHERE career_id=? AND date=? AND team=? AND status='played'", i.date, i.team ?? "club")) throw new UserError("Für diesen Tag ist bereits ein Spiel gespeichert. Bearbeite die vorhandene Begegnung.");
-  const row: Row = { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, status: "played" };
+  const row: Row = { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, status: "played", info_class: infoOf(i) };
   let id: string;
   if (existing) { id = existing.id; ctx.save("match", id, row); }
   else id = ctx.add("match", { ...row, season_id: s.id, club_id: clubIn(ctx, s) }).id;
@@ -119,6 +121,12 @@ export function saveMatch(ctx: Ctx, input: Row): Row {
   if (s.id === ctx.season.id) applyMatch(ctx, m); // Nachträge aus früheren Saisons zählen nur für Statistik und Vitrine, heute bewegt das niemanden mehr.
   return m;
 }
+const infoOf = (i: Row) => (i.made_up ? "simulated" : "confirmed");
+/** Steht die alte Saison schon als Summe da, stecken nachgetragene Spiele darin und dürfen nicht noch einmal zählen. */
+function coverSeason(ctx: Ctx, s: Row) {
+  if (ctx.one(`SELECT id FROM match WHERE career_id=? AND season_id=? AND status='played' AND team='club' AND info_class<>'simulated'`, s.id)) return;
+  for (const b of ctx.all("SELECT id FROM baseline_stat WHERE career_id=? AND season_label=? AND until IS NULL", s.label)) ctx.save("baseline_stat", b.id, { until: s.end_date });
+}
 const pick = (i: Row) => Object.fromEntries(STAT.map((k) => [k, i[k] === "" ? null : (i[k] ?? (["captain", "motm"].includes(k) ? 0 : null))]));
 function setLineup(ctx: Ctx, matchId: string, lineup?: Row[]) {
   ctx.store.run("DELETE FROM match_player WHERE career_id=? AND match_id=?", ctx.id, matchId);
@@ -127,7 +135,7 @@ function setLineup(ctx: Ctx, matchId: string, lineup?: Row[]) {
 function editMatch(ctx: Ctx, m: Row, i: Row): Row {
   const live = m.season_id === ctx.season.id || !!ctx.one("SELECT id FROM effect_log WHERE career_id=? AND source_type='match' AND source_id=?", m.id);
   undoMatchEffects(ctx, m);
-  ctx.save("match", m.id, { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, revision: m.revision + 1 });
+  ctx.save("match", m.id, { ...baseRow(ctx, i), ...pick(i), gf: i.gf, ga: i.ga, info_class: infoOf(i), revision: m.revision + 1 });
   setLineup(ctx, m.id, i.lineup);
   const next = ctx.get("match", m.id);
   if (ctx.isPlayer && next.injury && next.injury_days) forgetEntry(ctx, next.date);
@@ -146,7 +154,7 @@ export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
   if (!keepFixture || m.season_id === ctx.season.id) dropJerseys(ctx, id); // In einer früheren Saison bleibt das Trikot, auch wenn nur das Ergebnis verschwindet.
   if (keepFixture) {
     ctx.store.run("DELETE FROM match_player WHERE match_id=?", id);
-    ctx.save("match", id, { ...Object.fromEntries(STAT.map((k) => [k, ["captain", "motm"].includes(k) ? 0 : null])), gf: null, ga: null, status: "planned", revision: m.revision + 1 });
+    ctx.save("match", id, { ...Object.fromEntries(STAT.map((k) => [k, ["captain", "motm"].includes(k) ? 0 : null])), gf: null, ga: null, status: "planned", info_class: "confirmed", revision: m.revision + 1 });
   } else {
     ctx.closeTasks(`match:${id}`);
     revertSource(ctx, "fixture", id);
@@ -159,7 +167,7 @@ export function resetMatch(ctx: Ctx, id: string, keepFixture: boolean) {
 /** Meilensteine aus den bis dahin gespeicherten Spielen. */
 function milestones(ctx: Ctx, m: Row): string[] {
   const cups = new Set(ctx.all("SELECT id FROM competition WHERE career_id=? AND type='friendly'").map((x) => x.id)), friendly = (x: Row) => cups.has(x.competition_id);
-  const before = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND id<>? AND date<=? AND team=?", m.id, m.date, m.team).filter((x) => !friendly(x));
+  const before = ctx.all("SELECT * FROM match WHERE career_id=? AND status='played' AND id<>? AND date<=? AND team=? AND info_class<>'simulated'", m.id, m.date, m.team).filter((x) => !friendly(x));
   const base = m.team === "club" ? ctx.all("SELECT * FROM baseline_stat WHERE career_id=?") : [];
   const mode = ctx.career.mode;
   const b = aggregate(before as any, mode, base as any), out: string[] = [];

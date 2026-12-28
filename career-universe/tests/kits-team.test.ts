@@ -4,6 +4,7 @@ import { parseRoster } from "../shared/roster.ts";
 import { chatTurn } from "../server/chat-voice.ts";
 import { LEAGUES } from "../server/data/clubs.ts";
 import { KITS } from "../server/data/kits.ts";
+import { aggregate } from "../shared/stats.ts";
 import { SCHEDULES } from "../server/data/schedules.ts";
 import { SMALLTALK } from "../server/data/smalltalk.ts";
 import { Ctx } from "../server/engine/context.ts";
@@ -46,6 +47,19 @@ describe("Echter Spielplan und frühere Saisons", () => {
   it("Nachträge in alten Saisons bringen weder Nachrichten noch Geld noch Aufgaben", () => {
     const w = union(); w.run("time.to", { date: "2027-06-20" }); next(w); const s = V(w, "matchday").seasons.find((x: any) => !x.now), n = () => ["news", "txn", "message", "task", "social_post"].map((t) => w.one(`SELECT COUNT(*) n FROM ${t} WHERE career_id=?`)!.n), b = n();
     w.run("schedule.load", { season_id: s.id }); expect(n()).toEqual(b); const m = V(w, "matchday").seasons.find((x: any) => x.id === s.id).matches[0]; w.run("match.save", { id: m.id, date: m.date, competition: m.comp, opponent: m.opponent, venue: m.venue, gf: 3, ga: 0, minutes: 90, goals: 3, assists: 0 }); expect(n()).toEqual(b);
+    w.store.close();
+  });
+  it("ausgedachte Ergebnisse zählen nirgends, bis sie jemand bestätigt", () => {
+    const w = union(); w.run("baseline.save", { rows: [{ season_label: "2026/27", club_name: "1. FC Union Berlin", competition: "Alle Pflichtspiele", apps: 30, goals: 12, assists: 3, wins: 12, draws: 8, losses: 10 }] }); w.run("time.to", { date: "2027-06-20" }); next(w);
+    const s = V(w, "matchday").seasons.find((x: any) => !x.now), row = { competition: "Bundesliga", venue: "H", minutes: 90, assists: 0 }, stat = () => { const d = V(w, "statistics"); return aggregate(d.matches, "player", d.baseline); }, was = stat(), news = () => w.one("SELECT COUNT(*) n FROM news WHERE career_id=?")!.n, n = news();
+    w.run("import.commit", { kind: "matches", rows: [{ ...row, date: "2026-08-29", opponent: "Eintracht Frankfurt", gf: 9, ga: 0, goals: 5, made_up: true }, { ...row, date: "2026-09-11", opponent: "FC Schalke 04", gf: 2, ga: 1, goals: 1 }] });
+    const l = V(w, "matchday").seasons.find((x: any) => x.id === s.id).matches, fake = l.find((m: any) => m.gf === 9); expect(l.map((m: any) => m.info_class).sort()).toEqual(["confirmed", "simulated"]); expect(news()).toBe(n);
+    expect(stat()).toMatchObject({ apps: was.apps, goals: was.goals, wins: was.wins }); expect(V(w, "statistics").matches).toHaveLength(1); expect(JSON.stringify(V(w, "chronicle").records)).not.toContain("9:0"); expect(V(w, "cabinet").open.find((m: any) => m.id === fake.id).made).toBe(true);
+    w.run("match.save", { ...row, id: fake.id, date: fake.date, opponent: fake.opponent, gf: 3, ga: 0, goals: 2 }); expect(V(w, "statistics").matches).toHaveLength(2); expect(stat()).toMatchObject({ apps: was.apps, goals: was.goals });
+    expect(() => w.run("match.save", { ...row, date: V(w, "matchday").date, opponent: "SC Freiburg", gf: 1, ga: 0, made_up: true })).toThrow(/frühere/); w.store.close();
+  });
+  it("lehnt Spiele außerhalb jeder Saison ab", () => {
+    const w = union();
     expect(() => w.run("match.save", { date: "2019-01-01", competition: "Bundesliga", opponent: "SC Freiburg", venue: "H", gf: 1, ga: 0 })).toThrow(/Saison/); w.store.close();
   });
 });
