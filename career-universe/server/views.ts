@@ -10,6 +10,7 @@ import { inMood, outingsFor, remote } from "./engine/outings.ts";
 import { abroad, farFrom, homeOf, origin } from "./engine/homes.ts";
 import { webView } from "./engine/web.ts";
 import { aiState } from "./ai.ts";
+import { KITS } from "./data/kits.ts";
 import type { Row, Store } from "./db/store.ts";
 import { AI_ROLES, INFO_CLASS_LABEL } from "../shared/constants.ts";
 import { addDays, addMonths, ageAt, diffDays, monthOf, monthsBetween } from "../shared/dates.ts";
@@ -40,7 +41,9 @@ import { allTemplates } from "./story/index.ts";
 const MATCH = "SELECT m.*, CASE WHEN m.venue_open THEN NULL ELSE m.venue END venue, c.name comp, c.type comp_type, cl.name club_name, cl.short club_short, s.label season FROM match m JOIN competition c ON c.id=m.competition_id JOIN season s ON s.id=m.season_id LEFT JOIN club cl ON cl.id=m.club_id WHERE m.career_id=?";
 const clubMini = (c?: Row) => c && { id: c.id, name: c.name, short: c.short, color1: c.color1, color2: c.color2, level: c.level, prestige: c.prestige, finance: c.finance, wage_level: c.wage_level, philosophy: c.philosophy, strategy: c.strategy, needs: c.needs, league_id: c.league_id };
 const count = (c: Ctx, sql: string, ...p: any[]) => c.one(sql, ...p)!.n as number;
-const oppClubs = (c: Ctx) => Object.fromEntries(c.all("SELECT name, short, color1, color2 FROM club WHERE career_id=?").map((x) => [x.name.toLowerCase(), { short: x.short, color1: x.color1, color2: x.color2 }]));
+/** Vereine ohne eigenen Eintrag, etwa Europapokalgegner aus kleineren Ligen, bekommen ihr Wappen aus den Trikotfarben. */
+const GUESTS = Object.fromEntries([...KITS].filter(([n]) => n[0] !== "#").map(([n, k]) => [n.toLowerCase(), { short: ((n.split(" ").find((w) => w.length > 3) ?? n).replace(/[^A-Za-zÀ-ž]/g, "").slice(0, 3)).toUpperCase(), color1: k.home.color1, color2: k.home.color2 === k.home.color1 ? k.home.trim : k.home.color2 }]));
+const oppClubs = (c: Ctx): Row => ({ ...GUESTS, ...Object.fromEntries(c.all("SELECT name, short, color1, color2 FROM club WHERE career_id=?").map((x) => [x.name.toLowerCase(), { short: x.short, color1: x.color1, color2: x.color2 }])) });
 const withClub = (map: Row, l: Row[]): Row[] => l.map((m) => ({ ...m, opp: map[m.opponent.toLowerCase()] ?? null }));
 
 export function listCareers(store: Store): Row[] {

@@ -74,6 +74,8 @@ describe("Auslosung", () => {
     const w = setup(), d = day(w); w.run("person.save", { name: "Kim Probe", role: "friend", bio: "Kumpel" }); const news = () => w.one("SELECT COUNT(*) n FROM news WHERE career_id=? AND source_type='draw'")!.n;
     const { id } = cl(w, [{ opponent: "Real Madrid", venue: "H", date: add(d, 20) }, { opponent: "Celtic", venue: "A" }]), s = shell(w).draw; expect(s).toMatchObject({ id, look: "koenigsklasse", competition: "UEFA Champions League" }); expect(s.items.map((x: any) => [x.opponent, x.status])).toEqual([["Real Madrid", "planned"], ["Celtic", null]]); expect(news()).toBe(0);
     w.run("draw.seen", { id }); expect(shell(w).draw).toBeNull(); expect(news()).toBe(1); w.run("draw.seen", { id }); expect(news()).toBe(1); expect(w.one("SELECT COUNT(*) n FROM message WHERE career_id=? AND source_type='draw'")!.n).toBe(1);
+    // Auch Vereine aus kleineren Ligen haben in der Ziehung ihre Farben.
+    const x = setup(); cl(x, [{ opponent: "SK Slavia Prag", venue: "H" }, { opponent: "Viking FK", venue: "H" }]); expect(shell(x).draw.items.map((i: any) => i.opp)).toMatchObject([{ short: "SLA", color1: expect.stringMatching(/^#[0-9a-f]{6}$/) }, { short: "VIK" }]);
     w.run("draw.date", { id, index: 1, date: add(d, 34) }); const m = view(w.store, w.id, "matchday") as any; expect(m.matches.filter((x: any) => x.comp === "UEFA Champions League").map((x: any) => [x.opponent, x.venue, x.round])).toEqual([["Celtic", "A", "Ligaphase"], ["Real Madrid", "H", "Ligaphase"]]);
     expect(() => w.run("draw.date", { id, index: 1, date: add(d, 35) })).toThrow(/steht schon/); w.run("time.day"); goBack(w.store, w.id, d); expect((view(w.store, w.id, "matchday") as any).draws).toHaveLength(1);
   });

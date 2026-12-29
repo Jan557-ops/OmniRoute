@@ -192,6 +192,8 @@ Estoril Praia|plain ffe000 005ca9 . 005ca9|plain f7f7f5 005ca9 . 005ca9
 Santa Clara|plain d8141f ffffff . ffffff|plain f7f7f5 c8102e . c8102e
 AC Sparta Prag|plain 7a1e2f f7f7f5 . f7f7f5|plain f7f7f5 7a1e2f . 7a1e2f
 FK Bodø/Glimt|plain ffe11a 14161a . 14161a|plain 14161a ffe11a . ffe11a
+SK Slavia Prag|halves d8141f f7f7f5 . f7f7f5|plain 1c3f94 f7f7f5 . f7f7f5
+Viking FK|plain 14265a f7f7f5 . f7f7f5|plain f7f7f5 14265a . 14265a
 Omonia Nikosia|plain 0f7a45 f7f7f5 . f7f7f5|plain f7f7f5 0f7a45 . 0f7a45
 Galatasaray|halves f7a713 a5102c . a5102c|plain 14161a f7a713 . a5102c
 Fenerbahçe|stripes 14306a f8e01c . f4f4f4|plain f7f7f5 14306a . f8e01c

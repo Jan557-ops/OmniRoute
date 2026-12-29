@@ -32,8 +32,9 @@ Omonia Nikosia=Omonoia Nikosia|Nikosia|Zypern|35.1144|33.3631|GSP-Stadion
 Pafos FC|Limassol|Zypern|34.6730|32.9330|Alphamega-Stadion
 FK Bodø/Glimt=Bodö/Glimt=Bodo Glimt|Bodø|Norwegen|67.2766|14.3845|Aspmyra
 Rosenborg BK|Trondheim|Norwegen|63.4125|10.4046|Lerkendal
+Viking FK=Viking Stavanger|Stavanger|Norwegen|58.9143|5.7306|SR-Bank Arena
 AC Sparta Prag=Sparta Prag=Sparta Praha|Prag|Tschechien|50.0998|14.4158|epet Arena
-SK Slavia Prag=Slavia Praha|Prag|Tschechien|50.0675|14.4716|Fortuna Arena
+SK Slavia Prag=Slavia Prag=Slavia Praha|Prag|Tschechien|50.0675|14.4716|Fortuna Arena
 Viktoria Pilsen|Pilsen|Tschechien|49.7500|13.3856|Doosan Arena
 Celtic=Celtic Glasgow=Celtic FC|Glasgow|Schottland|55.8497|-4.2055|Celtic Park
 Rangers FC=Glasgow Rangers|Glasgow|Schottland|55.8532|-4.3093|Ibrox
